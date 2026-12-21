@@ -20,12 +20,17 @@ frozen `data/xbrl.duckdb` (Task 3.10) - no schema gap there.
 
 from __future__ import annotations
 
+import dataclasses
+import hashlib
+import json
+import threading
+
 import duckdb
 
 from src.api.scope import DENSE_CORPUS_FISCAL_YEAR_WINDOW, ScopePolicy
 from src.config import Settings, get_settings, resolve_device
 from src.embeddings.bge import EMBEDDING_DIMENSION, MODEL_REVISION, load_model
-from src.embeddings.model_registry import QWEN3_EMBEDDING
+from src.embeddings.model_registry import QWEN3_EMBEDDING, encode_queries
 from src.embeddings.model_registry import load_model as load_embedding_model
 from src.eval.tag_registry import get_registry
 from src.generation.factory import get_generation_provider
@@ -215,12 +220,39 @@ def _build_dev_dense(settings: Settings, storage):
     return base_retriever, table, cache_identity, runtime
 
 
+def _load_sample_manifest(storage) -> tuple[dict, str]:
+    """(manifest, its sha256) of the built sample dataset (scripts/sample_data.py)."""
+    try:
+        raw = (storage.data_root / "manifest.json").read_bytes()
+    except OSError:
+        raise DependencyInitializationError("sample dataset not built - run: python scripts/sample_data.py build") from None
+    return json.loads(raw), hashlib.sha256(raw).hexdigest()
+
+
+def _lazy_encode_fn(device: str):
+    """Sample mode only: load the question encoder (a 1.2 GB download) on the first question that searches filing text,
+    so figures, ratios and refusals work straight away. The full index still loads it at startup."""
+    lock, cache = threading.Lock(), {}
+
+    def encode(spec, _model, texts, batch_size):
+        with lock:
+            if "model" not in cache:
+                cache["model"] = load_embedding_model(spec, device=device)
+        return encode_queries(spec, cache["model"], texts, batch_size=batch_size)
+    return encode
+
+
 def _build_production_dense(settings: Settings, storage):
     """Task 4.A production path: frozen Qwen3 + 10,487,096-row LanceDB
     artifact. Fail-closed - every failure becomes a concise
     DependencyInitializationError; there is no dev fallback."""
     try:
         contract = load_production_contract(settings.repo_root)
+        if settings.sample_data:
+            # Same schema, chunking and encoder as the full index, but its own row count and identity: the full index's
+            # coverage list and cached results must never be taken for the sample's.
+            manifest, digest = _load_sample_manifest(storage)
+            contract = dataclasses.replace(contract, vector_count=manifest["rows"]["chunks"], index_identity_hash=digest)
         db_path = storage.index_dir_full(
             contract.phase_4_1_config_hash, contract.chunk_config_hash,
             contract.embedding_model, contract.embedding_model_revision,
@@ -231,7 +263,8 @@ def _build_production_dense(settings: Settings, storage):
         table = open_production_table(db)
         validate_production_table(table, contract)
         smoke = smoke_lookup(table)
-        embed_model = load_embedding_model(QWEN3_EMBEDDING, device=resolve_device(settings.embedding_device or settings.device))
+        encoder_device = resolve_device(settings.embedding_device or settings.device)
+        embed_model = None if settings.sample_data else load_embedding_model(QWEN3_EMBEDDING, device=encoder_device)
     except DependencyInitializationError:
         raise
     except ProductionIndexError as exc:
@@ -242,7 +275,8 @@ def _build_production_dense(settings: Settings, storage):
         ) from None
 
     row_count = table.count_rows()
-    retriever = ProductionDenseRetriever(QWEN3_EMBEDDING, embed_model, table)
+    retriever = ProductionDenseRetriever(QWEN3_EMBEDDING, embed_model, table,
+                                         **({"encode_fn": _lazy_encode_fn(encoder_device)} if settings.sample_data else {}))
     cache_identity = build_production_cache_identity(
         contract, schema_version=settings.retrieval_cache_schema_version, row_count=row_count,
     )
@@ -265,7 +299,7 @@ def _build_production_dense(settings: Settings, storage):
         "embedding_dimension": contract.embedding_dimension,
         "dense_index_row_count": row_count,
         "dense_index_identity_hash": contract.index_identity_hash,
-        "artifact_status": "production",
+        "artifact_status": "sample" if settings.sample_data else "production",
         "startup_smoke_self_distance": smoke["self_distance"],
     }
     return retriever, table, cache_identity, runtime
@@ -326,6 +360,8 @@ def build_production_dependencies(settings: Settings | None = None) -> Productio
         if filtering else None,
         filtering_supported=filtering, allow_unscoped=settings.allow_unscoped_dense_search,
         guards_disabled=settings.guards_disabled,
+        coverage_pairs=(frozenset((cik, fy) for cik, fy, _ in _load_sample_manifest(storage)[0]["filings"])
+                        if settings.sample_data and filtering else None),
     )
 
     concept_resolver = ConceptResolver(registry) if settings.concept_matching_r2 else None

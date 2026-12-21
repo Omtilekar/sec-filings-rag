@@ -7,3 +7,4 @@ results/** -text
 *.json -text
 *.jsonl -text
 *.csv -text
+sample/** -text

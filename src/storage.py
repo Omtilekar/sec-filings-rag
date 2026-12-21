@@ -362,6 +362,6 @@ def get_storage() -> StoragePaths:
     return StoragePaths(
         repo_root=settings.repo_root,
         data_root=settings.storage_root,
-        artifacts_root=settings.repo_root / "artifacts",
+        artifacts_root=(settings.storage_root if settings.sample_data else settings.repo_root) / "artifacts",
         results_root=settings.repo_root / "results",
     )
