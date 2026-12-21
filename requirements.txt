@@ -1,0 +1,71 @@
+# Direct runtime/project dependencies. torch is intentionally NOT listed here —
+# it is owned by requirements-gpu.txt, which must be installed first (see
+# project_plan/DEPENDENCIES.md).
+#
+# Install with (after requirements-gpu.txt):
+#   python -m pip install -r requirements.txt
+
+# --- HTTP / data acquisition (src/ingest/) ---
+requests==2.34.2
+huggingface_hub==1.28.0
+
+# --- database / columnar storage ---
+duckdb==1.5.5
+pyarrow==25.0.1
+rapidfuzz==4.0.1
+
+# --- HTML parsing (src/ingest/validate.py, audit_data.py) ---
+beautifulsoup4==4.15.0
+lxml==6.1.2
+
+# --- embeddings (Task 0.2 validated; Phase 1.4 embedding pipeline) ---
+sentence-transformers==6.0.0
+
+# --- vector index (Phase 1.5) ---
+lancedb==0.37.1
+
+# --- API serving (Phase 4.10) ---
+fastapi==0.141.1
+uvicorn==0.52.4
+
+# --- environment configuration (Task 0.5) ---
+python-dotenv==1.2.3
+
+# --- Task 5.1r owner approval signature verification ---
+cryptography==50.0.1
+
+# --- Phase 2 evaluation tag registry config (Task 2.2, configs/eval_tags.yaml) ---
+pyyaml==6.0.3
+
+# --- Phase 2 primary-document structural parsing (Task 2.8, src/parse/primary_html.py) ---
+# docling-slim (not the full `docling` metapackage) - deliberately: the
+# full `docling` package hard-requires docling-ibm-models (its PDF/OCR
+# vision-model backend), which requires torchvision. A naive
+# `pip install docling` pulled in a torchvision build that broke
+# transformers/sentence-transformers (Phase 1's BGE embedding pipeline)
+# at import time (`RuntimeError: operator torchvision::nms does not
+# exist` - a torch/torchvision ABI mismatch, not fixed by reinstalling a
+# version-matched torchvision from the same index). docling-slim
+# provides the exact same `docling.document_converter` module and full
+# HTML/XHTML parsing this project uses (verified directly: identical
+# text/table counts on a real filing) without OCR/vision dependencies at
+# all - consistent with this project's own rule (no OCR for HTML,
+# project_plan/PHASE2_PRIMARY_EVIDENCE.md's "Docling contract").
+# docling-parse is declared explicitly too: docling.document_converter
+# imports it unconditionally at module level for its PDF backend (even
+# though this project only exercises the HTML backend), and it is not
+# listed in docling-slim's own dependency metadata, so pip would not
+# install it automatically otherwise. It has no torch/torchvision
+# dependency itself.
+docling-slim==2.124.0
+docling-parse==7.16.0
+
+# pdfplumber (Task 2.12) - FinanceBench's referenced filings are PDFs, and
+# Docling's PDF pipeline requires a layout ML model that itself requires
+# torchvision (verified directly: DocumentConverter.convert() on a real
+# PDF raises "AutoImageProcessor requires the Torchvision library"),
+# which this project deliberately excludes (see docling-slim note above).
+# pdfplumber (pure Python + pdfminer.six) provides page text + table
+# extraction with zero torch/torchvision dependency - verified `pip
+# check` clean after installation.
+pdfplumber==0.11.10

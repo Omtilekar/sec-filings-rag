@@ -1,0 +1,34 @@
+# Data, index and generated files: rebuilt locally, never committed
+/data/
+/artifacts/
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.lance/
+*.zip
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# Logs and scratch
+*.log
+logs/
+tmp/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

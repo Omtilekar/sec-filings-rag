@@ -1,0 +1,9 @@
+# Data and evidence files are byte-pinned by tests (sha256 manifests), so git
+# must store and check them out exactly as written, whatever core.autocrlf says.
+# Code stays normalized (LF in git).
+eval_datasets/** -text
+reports/** -text
+results/** -text
+*.json -text
+*.jsonl -text
+*.csv -text
