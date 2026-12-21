@@ -23,11 +23,8 @@ def _output_dir(path: Path, allowed_root: Path) -> Path:
     root, target = Path(allowed_root).resolve(), Path(path).resolve()
     if target != root and root not in target.parents:
         raise BenchmarkError("output directory is outside the approved root")
-    cur = root
-    for part in target.relative_to(root).parts:
-        cur /= part
-        if cur.exists() and (cur.is_symlink() or getattr(cur, "is_junction", lambda: False)()):
-            raise BenchmarkError("output path traverses a symlink or junction")
+    if scoring.passes_through_link(allowed_root, path):
+        raise BenchmarkError("output path traverses a symlink or junction")
     target.mkdir(parents=True, exist_ok=True)
     return target
 
