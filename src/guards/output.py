@@ -40,6 +40,9 @@ Documented item collapsing (not silently done):
       legitimate abstention from a hallucinated uncited claim using the
       answer text alone (introducing one would mean either an LLM judge
       or an invented heuristic threshold, both explicitly out of scope).
+      Update 2026-12-20: this check still lets it through, but
+      `src.api.service` now returns ANY uncited dense answer as
+      rejected / answer_uncited, so the two need not be told apart.
     - Item 4 ("numeric provenance for structured answers") is satisfied
       by re-exporting Task 4.8's `check_xbrl_context()` UNCHANGED -
       Task 4.8 already established the structured/XBRL route has no
