@@ -16,6 +16,7 @@ import pytest
 
 from src.eval import heldout_registry as reg
 from src.eval import retrieval_runner as rr
+from src.eval.bounded_benchmark import BenchmarkError, _output_dir
 
 REPO = Path(__file__).resolve().parents[1]
 DATA = REPO / "eval_datasets" / "rag_quality_5_1o"
@@ -354,6 +355,38 @@ def test_output_directory_safety(tmp_path):
             rr.safe_output_dir(REPO / forbidden / "x", allowed_root=REPO / forbidden)
     with pytest.raises(rr.RunnerError, match="outside"):
         rr.safe_output_dir(REPO / "reports" / "other", allowed_root=None)
+
+
+def link_dir(link, target):
+    """A directory link that needs no special rights: a junction on Windows, a symlink elsewhere."""
+    if sys.platform == "win32":
+        import _winapi
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+def test_output_directory_safety_sees_through_links(tmp_path, monkeypatch):
+    repo, elsewhere, root = tmp_path / "repo", tmp_path / "other_disk", tmp_path / "runs"
+    for path in (repo, elsewhere / "sub", root / "real"):
+        path.mkdir(parents=True)
+    link_dir(repo / "data", elsewhere)
+    monkeypatch.setattr(rr, "REPO_ROOT", repo)
+    # the protected area is a link: refused by its own name, and by the place it leads to
+    for path, allowed in ((repo / "data" / "x", repo / "data"), (elsewhere / "x", elsewhere), (elsewhere / "sub", tmp_path)):
+        with pytest.raises(rr.RunnerError, match="protected repository area 'data'"):
+            rr.safe_output_dir(path, allowed_root=allowed)
+    with pytest.raises(rr.RunnerError):
+        rr.safe_output_dir(repo / "data", allowed_root=repo)
+    # a link below the allowed root is refused even when it leads back inside it
+    link_dir(root / "link", root / "real")
+    for path in (root / "link", root / "link" / "x"):
+        with pytest.raises(rr.RunnerError, match="symlink or junction"):
+            rr.safe_output_dir(path, allowed_root=root)
+        with pytest.raises(BenchmarkError, match="symlink or junction"):
+            _output_dir(path, root)
+    assert not (root / "real" / "x").exists()
+    assert rr.safe_output_dir(root / "real" / "x", allowed_root=root) == (root / "real" / "x").resolve()
 
 
 def test_run_manifest_identity_and_trust_labelling(tmp_path):

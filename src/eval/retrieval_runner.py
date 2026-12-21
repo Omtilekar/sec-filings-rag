@@ -24,6 +24,7 @@ import argparse
 import hashlib
 import json
 import os
+import stat
 import subprocess
 import sys
 import time
@@ -287,22 +288,35 @@ def check_scored_gate(dataset: Mapping[str, Any], approvals: Mapping[str, Any] |
 
 # -------------------------------------------------------------- output safety
 
+def _is_link(path: Path) -> bool:
+    """A symlink, or a Windows junction (Path.is_junction needs Python 3.12; this project runs on 3.11)."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISLNK(info.st_mode) or getattr(info, "st_reparse_tag", 0) == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
+
+
+def passes_through_link(root: Path, path: Path) -> bool:
+    """True when any component of `path` below `root` is a link. Both are taken as written: resolving first would hide every link."""
+    root, path = Path(os.path.abspath(root)), Path(os.path.abspath(path))
+    return any(_is_link(p) for p in (path, *path.parents) if root in p.parents)
+
+
 def safe_output_dir(path: Path, *, allowed_root: Path | None = None) -> Path:
-    root = Path(allowed_root or DEFAULT_OUTPUT_ROOT).resolve()
-    target = Path(path).resolve()
-    if target != root and root not in target.parents:
-        raise RunnerError("output directory is outside the allowed run-output root")
-    repo = REPO_ROOT.resolve()
-    if repo in target.parents:
-        first = target.relative_to(repo).parts[0]
-        if first in FORBIDDEN_WRITE_ROOTS:
-            raise RunnerError(f"output directory under protected repository area {first!r}")
-    # reject symlink / junction components between the root and the target
-    cur = root
-    for part in target.relative_to(root).parts:
-        cur = cur / part
-        if cur.exists() and (cur.is_symlink() or getattr(cur, "is_junction", lambda: False)()):
-            raise RunnerError("output path traverses a symlink or junction")
+    raw_root, raw_target = (Path(os.path.abspath(p)) for p in (allowed_root or DEFAULT_OUTPUT_ROOT, path))
+    root, target = raw_root.resolve(), raw_target.resolve()
+    for inner, outer in ((raw_target, raw_root), (target, root)):
+        if inner != outer and outer not in inner.parents:
+            raise RunnerError("output directory is outside the allowed run-output root")
+    # A protected area may itself be a link (data/ and artifacts/ can point at another disk), so compare the path as written
+    # and where it really leads.
+    for name in FORBIDDEN_WRITE_ROOTS:
+        area = REPO_ROOT / name
+        if area in (raw_target, *raw_target.parents) or area.resolve() in (target, *target.parents):
+            raise RunnerError(f"output directory under protected repository area {name!r}")
+    if passes_through_link(raw_root, raw_target):
+        raise RunnerError("output path traverses a symlink or junction")
     return target
 
 

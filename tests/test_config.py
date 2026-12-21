@@ -44,7 +44,8 @@ def test_storage_root_default_is_repo_relative(monkeypatch):
     get_settings.cache_clear()
     s = get_settings()
     # relationship, not a personal absolute path literal
-    assert s.storage_root == s.repo_root / "data"
+    # (resolved, because data/ may be a link to another disk)
+    assert s.storage_root == (s.repo_root / "data").resolve()
 
 
 def test_repo_root_is_derived_not_hardcoded():
