@@ -3,7 +3,7 @@ chunker/index/retrieval/evidence-labeling component must use.
 
 This is the ONE authoritative schema definition (Section 8) - the
 PyArrow schema, the documentation table in
-`project_plan/PHASE2_CHUNK_METADATA_SCHEMA.md`, and the tracked
+internal note PHASE2_CHUNK_METADATA_SCHEMA, and the tracked
 `results/phase_2_9_chunk_metadata_schema.json` snapshot are all derived
 from `CANONICAL_FIELDS` below, never maintained independently.
 
@@ -26,7 +26,7 @@ because Task 1.1's 1,500-filing dev corpus was pre-filtered to the
 XBRL-aligned population (100% company coverage there, by construction).
 This is a schema-SEMANTICS change (a nullability rule changed), so
 CHUNK_SCHEMA_VERSION increments 1 -> 2 per this module's own evolution
-policy (project_plan/PHASE2_CHUNK_METADATA_SCHEMA.md) - never a silent
+policy (internal note PHASE2_CHUNK_METADATA_SCHEMA) - never a silent
 reinterpretation. Historical v1 chunk_uids (the frozen 162,357-row Task
 1.2/2.9 dev-corpus audit, and every Phase 3 ablation-table chunk built
 from it) are unaffected: every one of those call sites pins

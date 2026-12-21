@@ -42,7 +42,7 @@ full account).
    API key and model — merely having credentials configured is no longer
    sufficient. Verified directly: with real credentials present but the
    opt-in var unset, the test now SKIPPED (not PASSED).
-2. `project_plan/DEVELOPER_COMMANDS.md` documents the caveat and
+2. internal note DEVELOPER_COMMANDS documents the caveat and
    recommends `test -m "not generation_api"` on any machine with real
    OpenRouter credentials — without silently redesigning `dev.py test`'s
    own default behavior (a broader project-policy change, left for a
@@ -57,9 +57,9 @@ full account).
 
 The task prompt this work started from described a narrower scope
 (structural validation + optional injection detection). Per its own
-instruction ("if scope materially differs from `PROJECT_EXECUTION.md`,
+instruction ("if scope materially differs from the internal plan,
 follow the roadmap and report the difference"), the actual authoritative
-`PROJECT_EXECUTION.md` Task 4.7 checklist is materially broader:
+The internal plan's Task 4.7 checklist is materially broader:
 
 ```text
 ### 4.7 Input guardrails
@@ -85,10 +85,10 @@ were resolved with the user before writing guard code:
 
 | Decision | Chosen | Why |
 |---|---|---|
-| Max input length | **2,000 characters** | `PROJECT_SPEC.md`'s "Length cap \| Hard limit" names no number. 2,000 is generous for a real question, far under Qwen3-Embedding-0.6B's 32,768-token max_seq_length, small enough to bound abuse. |
-| PII tooling | **Regex-only** (SSN/credit-card/email/phone) | `PROJECT_SPEC.md` names Presidio (spaCy + language-model download — a new, heavy dependency). Not adopted unilaterally for this task; documented as the spec's eventual target. |
+| Max input length | **2,000 characters** | the internal spec's "Length cap \| Hard limit" names no number. 2,000 is generous for a real question, far under Qwen3-Embedding-0.6B's 32,768-token max_seq_length, small enough to bound abuse. |
+| PII tooling | **Regex-only** (SSN/credit-card/email/phone) | the internal spec names Presidio (spaCy + language-model download — a new, heavy dependency). Not adopted unilaterally for this task; documented as the spec's eventual target. |
 | Scope-enforcement rule | **Loose deny-list** — reject only inputs with *zero* financial/SEC-domain signal | Task 3.8's router's own out-of-scope rule (`no_resolvable_financial_signal`) requires a resolvable CIK/fiscal_year/XBRL-concept — too strict; it would reject Task 1.7's own legitimate smoke question "What are the main risk factors described in this filing?" (no CIK/concept at all). |
-| Rate limiting | **Document the strategy only** | `PROJECT_SPEC.md` assigns this to infrastructure ("Rate limiting \| API Gateway"), and this task explicitly forbids building the FastAPI/serving layer that a limiter would sit in front of. |
+| Rate limiting | **Document the strategy only** | the internal spec assigns this to infrastructure ("Rate limiting \| API Gateway"), and this task explicitly forbids building the FastAPI/serving layer that a limiter would sit in front of. |
 
 ## Implemented contract
 
@@ -183,7 +183,7 @@ RATE_LIMITING_STRATEGY = "delegated_to_api_gateway"
 A named constant recording the decision, not a limiter class. No
 in-process request-counting state was added — building one now would
 sit in front of a request boundary (FastAPI, Task 4.10) that doesn't
-exist yet, and `PROJECT_SPEC.md` already assigns this responsibility to
+exist yet, and the internal spec already assigns this responsibility to
 infrastructure. A future Task 4.10 integrator reads this constant/doc
 rather than rediscovering the decision.
 
@@ -193,7 +193,7 @@ New `Settings.input_guard_max_length: int` (`src/config.py`), env var
 `INPUT_GUARD_MAX_LENGTH`, default `2000`. Validated at config-load time
 (`ConfigError` for a non-integer or non-positive value) — same pattern
 as `APP_ENV`/`LOG_LEVEL`/`DEVICE`. Documented in
-`project_plan/CONFIGURATION.md`. **`.env.example` was not edited** — as
+internal note CONFIGURATION. **`.env.example` was not edited** — as
 with Task 4.6, both `Read` and `Bash cat` are denied by the sandbox's
 permission rules for any `.env*` path; `2000` is a safe built-in
 default, so no user action is required unless they want a different
@@ -319,11 +319,11 @@ tests/test_input_guard_integration.py        (new)
 tests/test_config.py                         (additive: 6 new tests)
 tests/test_phase1_cli.py                     (5 fixture strings updated)
 tests/test_openrouter_live_smoke.py          (incident fix: explicit opt-in gate added)
-project_plan/PHASE4_INPUT_GUARDRAILS.md      (this file)
-project_plan/CONFIGURATION.md                (updated)
-project_plan/REPOSITORY_STRUCTURE.md         (updated)
-project_plan/DEVELOPER_COMMANDS.md           (updated: generation_api caveat documented)
-project_plan/PHASE4_GENERATION_PRODUCTION_INTERFACE.md  (correction: false no-paid-call claim fixed)
+docs/design/PHASE4_INPUT_GUARDRAILS.md      (this file)
+internal note CONFIGURATION                (updated)
+internal note REPOSITORY_STRUCTURE         (updated)
+internal note DEVELOPER_COMMANDS           (updated: generation_api caveat documented)
+internal note PHASE4_GENERATION_PRODUCTION_INTERFACE  (correction: false no-paid-call claim fixed)
 results/phase_4_7_input_guardrails_summary.json  (new, tracked)
 Progress.md                                  (updated + Task 4.6 correction)
 ```

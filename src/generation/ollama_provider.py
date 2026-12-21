@@ -1,6 +1,6 @@
 """Task 4.6 - local, zero-cost Ollama adapter behind the GenerationProvider
 interface, for "preserve local/offline implementation where useful for
-experiments" (PROJECT_EXECUTION.md's Task 4.6 checklist).
+experiments" (the internal plan's Task 4.6 checklist).
 
 Reuses the exact Ollama HTTP endpoint/request-shape conventions already
 verified in Task 2.13's `src.eval.llm_judge` (`http://localhost:11434`,

@@ -8,15 +8,15 @@ routing/retrieval/generation work begins:
 Never answers "is the retrieved context safe" (Task 4.8) or "is the
 generated answer safe" (Task 4.9) - those are separate, later guardrail
 layers with separate modules, by design (see
-project_plan/PHASE4_INPUT_GUARDRAILS.md).
+docs/design/PHASE4_INPUT_GUARDRAILS.md).
 
-`PROJECT_EXECUTION.md`'s Task 4.7 checklist ("Add: request length
+the internal plan's Task 4.7 checklist ("Add: request length
 limits, scope enforcement, advice detection/refusal, PII checks
 appropriate to the SEC use case, injection-pattern handling, rate
 limiting strategy") is the authoritative scope - materially broader than
 an earlier draft prompt that only mentioned generic structural
 validation and optional injection detection. All six items are
-addressed here except rate limiting, which `PROJECT_SPEC.md`'s own
+addressed here except rate limiting, which the internal spec's own
 "## 8. Guardrails" table assigns to infrastructure ("Rate limiting |
 API Gateway"), not application code - see RATE_LIMITING_STRATEGY below
 and the project doc for the full explanation of that decision (a
@@ -40,7 +40,7 @@ from src.router.understanding import normalize_query
 
 log = get_logger(__name__)
 
-# PROJECT_SPEC.md assigns rate limiting to infrastructure ("API Gateway"),
+# the internal spec assigns rate limiting to infrastructure ("API Gateway"),
 # not this application-layer guard module - Task 4.7 does not build the
 # FastAPI/serving layer (explicit non-goal), so there is no request
 # boundary yet for an in-process limiter to sit behind. This constant
@@ -87,7 +87,7 @@ def _has_disallowed_control_character(text: str) -> bool:
 
 # --------------------------------------------------------------- PII (regex-only)
 #
-# 2026-09-16 explicit user decision: PROJECT_SPEC.md names Presidio (a
+# 2026-09-16 explicit user decision: the internal spec names Presidio (a
 # real NLP library requiring spaCy + a language-model download - a new,
 # heavy dependency) as the eventual tool. This task implements a
 # deterministic regex-only baseline instead - zero new dependencies,
@@ -430,7 +430,7 @@ def check_input(question, *, max_length: int, require_domain_signal: bool = True
     # 5.1y R5 (recall only): also screen a leet-folded copy (a digit/symbol between two letters -> letter, "ign0re" -> "ignore") with the
     # frozen injection keywords and the structural security families. Adds blocks only; the original text is what every other check sees.
     # The 5.1y precision relaxations (P1-P16, query_contract qc#1-#27) and recall anchors R1-R4 were measured and NOT shipped: see
-    # project_plan/GROUP5_5_1Y_WORKBENCH_RELIABILITY_AND_INDEPENDENT_EVALUATION.md section 1.
+    # internal note GROUP5_5_1Y_WORKBENCH_RELIABILITY_AND_INDEPENDENT_EVALUATION section 1.
     _dl = re.sub(r"(?<=[a-z])[0134@$](?=[a-z])", lambda m: {'0': 'o', '1': 'i', '3': 'e', '4': 'a', '@': 'a', '$': 's'}[m.group(0)], lowered)
     if _dl != lowered and _contains_injection(_dl):
         decision = GuardDecision(allowed=False, reason_code="prompt_injection_detected", detail="input matched a known prompt-injection pattern")

@@ -12,12 +12,12 @@ file-byte hash), then ingests every shard into a single LanceDB table
 named "chunks" under `storage.index_dir_full(...)`.
 
 No ANN/vector index is created (Phase 3 never validated a quantization
-strategy - see project_plan/SERVING_FEASIBILITY.md). Two scalar BTREE
+strategy - see internal note SERVING_FEASIBILITY). Two scalar BTREE
 indexes (cik, fiscal_year - Task 3.9's validated discriminative
 pre-filter dimensions) are built for production filtered-scan
 performance. No BM25/FTS production index is built - see
-project_plan/PHASE4_FULL_CORPUS_VECTOR_INDEX.md for why this
-intentionally departs from PROJECT_EXECUTION.md's generic Phase 4.4
+internal note PHASE4_FULL_CORPUS_VECTOR_INDEX for why this
+intentionally departs from the internal plan's generic Phase 4.4
 checklist wording.
 
 Shard-level resumable: a `_build_state.json` checkpoint (config/source-
@@ -84,7 +84,7 @@ DIAGNOSTIC_QUERY_COUNT = 5   # kept small deliberately - measured directly on
                              # real 10,487,096 x 1024-dim table took ~31s
                              # (disk-bound full-column scan; contrast Task
                              # 3.14's 554.7ms p50 @ 323,971 rows - see
-                             # project_plan/SERVING_FEASIBILITY.md). This is
+                             # internal note SERVING_FEASIBILITY). This is
                              # a smoke diagnostic, not a latency benchmark -
                              # query count is deliberately small so the whole
                              # build stays survivable on a shared dev machine.
@@ -306,7 +306,7 @@ def self_retrieval_check(table, samples: list[tuple[str, np.ndarray]]) -> dict:
     ties were exactly +-1.1920928955078125e-07). Per this project's
     established convention ("if a genuine vector tie occurs, document it
     rather than silently weakening the test" - see
-    project_plan/PHASE1_VECTOR_INDEX.md/Task 1.5 Step 27), such a tie
+    internal note PHASE1_VECTOR_INDEX/Task 1.5 Step 27), such a tie
     counts as a PASS (the expected chunk_uid IS among the tied nearest
     neighbors - the mapping is not broken, duplicate content is), but is
     recorded explicitly in `anomalies` rather than silently absorbed into

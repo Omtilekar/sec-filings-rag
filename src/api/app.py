@@ -15,7 +15,7 @@ Local run (real dependencies, loopback only, single process):
     python -m src.api.local_server --port 8000
 
 That entrypoint refuses any non-loopback --host. Do NOT bind 0.0.0.0 or put a reverse proxy in front: the B7u3 request boundary supports
-single-user loopback deployment only (see project_plan/GROUP3_B7U3_EXECUTION_BOUNDARY_DESIGN.md). If you run uvicorn yourself, use
+single-user loopback deployment only (see internal note GROUP3_B7U3_EXECUTION_BOUNDARY_DESIGN). If you run uvicorn yourself, use
 --host 127.0.0.1 and no --workers; the boundary still rejects non-loopback clients, but it is not a public-deployment control.
 
 Development-only, with auto-reload (never use --reload in production):

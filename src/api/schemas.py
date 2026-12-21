@@ -1,7 +1,7 @@
 """Task 4.10 - typed request/response models for the FastAPI service.
 
 Pydantic models only - no business logic. "Define request/response
-models" is one of PROJECT_EXECUTION.md's own three Task 4.10 bullets.
+models" is one of the internal plan's own three Task 4.10 bullets.
 """
 
 from __future__ import annotations

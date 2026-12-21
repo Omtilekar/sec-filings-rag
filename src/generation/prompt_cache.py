@@ -26,7 +26,7 @@ Verified against the current OpenRouter documentation
   `.cache_write_tokens` (writes); cost in `usage.cost` when reported.
 
 Verified empirically against the installed Ollama 0.40.3 (see
-project_plan/PHASE4_PROMPT_CACHING.md): the runner reuses KV state for a
+internal note PHASE4_PROMPT_CACHING): the runner reuses KV state for a
 shared prompt prefix automatically, but reports NO cached-token count -
 `prompt_eval_count` is always the full prompt size. Only
 `prompt_eval_duration` reveals reuse, so Ollama cache hits are *never*

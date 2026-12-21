@@ -14,7 +14,7 @@ Importing this module performs no configuration and no side effects;
 
 `src/ingest/` predates this module and is left as-is (legacy acquisition
 logging via `logging.basicConfig` + `print()`) - see
-project_plan/LOGGING.md for the distinction. New application code should
+internal note LOGGING for the distinction. New application code should
 use this module instead.
 
 Security note: structured field values whose *key* looks like a secret

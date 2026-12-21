@@ -206,7 +206,7 @@ def test_exact_cosine_search_filtered_by_cik(tmp_path):
 #
 # Deliberately does NOT perform an exact_cosine_search: a single query
 # against the real 10,487,096-row table takes ~30s (measured directly -
-# see project_plan/PHASE4_FULL_CORPUS_VECTOR_INDEX.md), which would make
+# see internal note PHASE4_FULL_CORPUS_VECTOR_INDEX), which would make
 # this test unacceptably slow to run routinely. This checks structural
 # integrity only (row count/schema/scalar indexes/no ANN index) - the
 # real self-retrieval/search-latency evidence lives in

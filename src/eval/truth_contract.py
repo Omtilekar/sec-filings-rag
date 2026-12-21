@@ -25,7 +25,7 @@ comparing values). The corrected, stricter figure - 7.87% (all tags),
 own 15-tag candidate set) - is called the **cross-filing value-revision
 rate**, never "restatement rate": the data alone cannot prove a formal
 accounting restatement occurred. See `DATA_READINESS_REPORT.md`, "Check
-1", and `project_plan/PHASE2_TRUTH_CONTRACT.md` for the full derivation.
+1", and internal note PHASE2_TRUTH_CONTRACT for the full derivation.
 This module's `eligible_facts()` never collapses or canonicalizes
 cross-filing values - it preserves every filing's own `adsh` so a later
 value-revision diagnostic (or a specific-filing-anchored evaluation
@@ -39,13 +39,13 @@ one place: `configs/eval_tags.yaml`, loaded and validated by
 independently-maintained qtrs/unit mapping - `eligible_facts()` asks the
 registry for each requested tag's semantics and raises
 `TruthContractError` if a tag is unknown or disabled. See
-`project_plan/PHASE2_TAG_REGISTRY.md` for the real-data evidence behind
+internal note PHASE2_TAG_REGISTRY for the real-data evidence behind
 every frozen tag decision, including the five tags Task 2.1 originally
 left unresolved (all five are now `SUPPORTED` in the frozen registry).
 
 ## Materiality is deliberately out of scope here
 
-`PROJECT_EXECUTION.md`'s own Task 2.1 checklist item states: "Keep
+the internal plan's own Task 2.1 checklist item states: "Keep
 materiality/sampling policy separate from truth validity." A magnitude
 threshold is a later question-generation/sampling concern, not a truth-
 validity rule, so `eligible_facts()` takes no `min_magnitude` parameter -
@@ -65,7 +65,7 @@ from src.eval.tag_registry import get_registry
 
 CONTRACT_VERSION = "2.0"
 
-# "Restrict to intended filing types" (PROJECT_EXECUTION.md Task 2.1) -
+# "Restrict to intended filing types" (the internal plan Task 2.1) -
 # matches Task 1.1's own established EDGAR<->XBRL alignment precedent
 # (submissions.form = '10-K' only, never 10-Q/10-K-A/20-F/etc). Applies
 # uniformly to every tag - not part of the per-tag registry.

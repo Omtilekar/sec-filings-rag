@@ -12,7 +12,7 @@ BGE artifacts are reused unmodified, never rebuilt through this module.
 Every model-specific detail (query/passage prefix, normalization,
 trust_remote_code, similarity metric) lives on the frozen `EmbeddingModelSpec`
 for that candidate, never guessed generically or borrowed from another
-model - see project_plan/PHASE3_EMBEDDING_MODEL_BENCHMARK.md for the
+model - see internal note PHASE3_EMBEDDING_MODEL_BENCHMARK for the
 verified source of every field (model card / config.json / empirical
 check, never assumed from a different model in the same "family").
 """
@@ -94,7 +94,7 @@ NOMIC_EMBED = EmbeddingModelSpec(
     # raw output norm ~22, not 1.0).
     normalize_embeddings=True, similarity_metric="cosine",
     # Verified empirically against the installed transformers 5.16.1 /
-    # sentence-transformers 6.0.0 (see project_plan/PHASE3_EMBEDDING_MODEL_BENCHMARK.md):
+    # sentence-transformers 6.0.0 (see internal note PHASE3_EMBEDDING_MODEL_BENCHMARK):
     # loads natively via AutoModel, trust_remote_code=True is NOT required
     # with these library versions (the model card's own note: "From
     # transformers v5.5.0 and sentence transformers v5.3.0, trust_remote_code=True

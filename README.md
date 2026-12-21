@@ -196,7 +196,16 @@ Set `SEC_USER_AGENT` in `.env` first (the SEC asks for a name and email). Each s
 | `.github/workflows/ci.yml` | tests, Docker build and a check of the running container on every push |
 | `scripts/run_guard_ablation.py` | end-to-end evaluation and the guard on/off experiment |
 | `eval_datasets/` | development, handwritten and new question sets |
-| `docs/` | result details and design notes |
+| `docs/` | result details and design notes; [how to read the code comments](docs/code_comments.md) |
 | `tests/` | about 4,800 automated tests |
 
 Built with AI coding assistants (Claude Code and Codex).
+
+## License and data
+
+The code is under the [MIT License](LICENSE). The data in `sample/` is not covered by it:
+
+- Filing text comes from [EDGAR-CORPUS](https://huggingface.co/datasets/eloukas/edgar-corpus) (Apache 2.0; Loukas et al., [2021](https://aclanthology.org/2021.econlp-1.2)), split into passages with embeddings added.
+- Figures come from the SEC's public Financial Statement Data Sets.
+
+This is a research project, not investment advice, and it is not affiliated with the SEC or any company named here.

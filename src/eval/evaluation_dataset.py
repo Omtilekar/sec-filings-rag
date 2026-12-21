@@ -12,7 +12,7 @@ five question categories:
     narrative      - LLM-assisted, from real filing narrative sections;
                      shipped as status="pending_review", NEVER "accepted"
                      gold, since no genuine human review step exists in
-                     this pipeline (see project_plan/PHASE2_EVALUATION_DATASET.md)
+                     this pipeline (see internal note PHASE2_EVALUATION_DATASET)
     unanswerable   - constructed and verified against source metadata
                      directly (fiscal year outside the supported window,
                      or a real XBRL concept outside the frozen registry) -
@@ -42,7 +42,7 @@ QUESTION_ID_PREFIX = "phase2-eval-"
 CATEGORY_ORDER: tuple[str, ...] = ("numeric", "comparative", "narrative", "unanswerable", "adversarial")
 
 # ------------------------------------------------------------- category targets
-# Approximately 3,000 total per PROJECT_EXECUTION.md's Task 2.3 - exact
+# Approximately 3,000 total per the internal plan's Task 2.3 - exact
 # per-category counts are not frozen there ("categories such as..."), so
 # this project adopts the historical planning proportions (numeric-heavy,
 # ~2,000/500/200/200/100) as an explicit, documented sampling policy,

@@ -12,7 +12,7 @@ Phase 1 dev path (BGE-small, 162,357 rows, `BaselineRetriever`) remains
 available ONLY as an explicit `DENSE_RETRIEVER_MODE=dev` opt-in. Production
 initialization is fail-closed: any model/index/identity failure raises
 DependencyInitializationError - it never silently falls back to the dev
-index. See project_plan/TASK_4A_PRODUCTION_DENSE_RETRIEVER.md.
+index. See internal note TASK_4A_PRODUCTION_DENSE_RETRIEVER.
 
 The structured-XBRL route, by contrast, already operates on the real,
 frozen `data/xbrl.duckdb` (Task 3.10) - no schema gap there.

@@ -8,10 +8,10 @@ provider response exists but before it is released publicly:
 
 Never re-answers "was the input acceptable" (Task 4.7, src.guards.input)
 or "was retrieved context structurally safe/provenance-complete" (Task
-4.8, src.guards.context) - see project_plan/PHASE4_OUTPUT_GUARDRAILS.md
+4.8, src.guards.context) - see docs/design/PHASE4_OUTPUT_GUARDRAILS.md
 for the full boundary separation.
 
-Authoritative scope is PROJECT_EXECUTION.md's Task 4.9 checklist (6
+Authoritative scope is the internal plan's Task 4.9 checklist (6
 items):
 
     - Verify cited chunk IDs exist.
@@ -28,7 +28,7 @@ Documented item collapsing (not silently done):
       validated against "exists somewhere in the global corpus" (this
       project's own explicit precedent: "the relevant set is the
       evidence supplied to the answer," see
-      project_plan/PHASE4_CONTEXT_GUARDRAILS.md and Task 1.8's own
+      docs/design/PHASE4_CONTEXT_GUARDRAILS.md and Task 1.8's own
       citation-integrity design).
     - Items 3+6 ("groundedness"/"avoid unsupported claims") reduce to
       the same citation-validity check for whatever citations ARE
@@ -82,7 +82,7 @@ log = get_logger(__name__)
 REASON_CODES: tuple[str, ...] = ("malformed_citation", "unknown_citation", "unsupported_advice")
 
 # Task 4.9's structured-route check is Task 4.8's check_xbrl_context(),
-# re-exported verbatim under the name PROJECT_EXECUTION.md's own
+# re-exported verbatim under the name the internal plan's own
 # checklist item uses ("validate numeric provenance for structured
 # answers") - never a second implementation. Reuses "missing_provenance"
 # from src.guards.context.REASON_CODES, not a new reason code.

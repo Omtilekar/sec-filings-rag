@@ -5,7 +5,7 @@ search, never after - see `src.index.lancedb_index.exact_cosine_search_filtered`
 own docstring for the verified LanceDB prefilter semantics this
 depends on).
 
-Frozen scope (PROJECT_EXECUTION.md Task 3.9, verified against the real
+Frozen scope (the internal plan Task 3.9, verified against the real
 frozen chunk artifact before this was written): the chunk schema has a
 `form_type` column, but every one of the 323,971 rows is `"10-K"` (the
 Phase 1 baseline constraint) - filtering on it is a no-op, never

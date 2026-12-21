@@ -1,6 +1,6 @@
 """Task 1.8 - mechanical citation-integrity smoke check.
 
-`PROJECT_EXECUTION.md`'s Task 1.8 requirements: confirm every cited chunk
+the internal plan's Task 1.8 requirements: confirm every cited chunk
 ID exists, confirm citations refer only to chunks supplied to the
 generator, fail clearly on an unknown citation, store source metadata
 needed to inspect citations manually. This is NOT an answer-quality

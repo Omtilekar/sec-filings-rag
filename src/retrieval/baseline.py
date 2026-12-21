@@ -7,7 +7,7 @@ search:
              -> exact_cosine_search() -> ranked chunk rows
 
 Frozen Phase 1 retrieval contract (all user-approved before this task
-began - see project_plan/PHASE1_RETRIEVER.md):
+began - see internal note PHASE1_RETRIEVER):
 
 - default k = 5, caller-configurable, must be a positive int
 - both `distance` (raw LanceDB cosine _distance, lower is better) and

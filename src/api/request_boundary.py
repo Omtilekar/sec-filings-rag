@@ -1,6 +1,6 @@
 """B7u3 - local-only execution request boundary shared by the legacy and confirmed query modes.
 
-Design: project_plan/GROUP3_B7U3_EXECUTION_BOUNDARY_DESIGN.md. Standard library only; no new dependency.
+Design: internal note GROUP3_B7U3_EXECUTION_BOUNDARY_DESIGN. Standard library only; no new dependency.
 
 What this is: a pure-ASGI middleware that runs BEFORE any route handler (so a rejected request can touch no retriever, XBRL index, cache or
 provider), a per-process session store, a bounded server-side plan store (single-use, idempotent confirmation) and small rate/concurrency limits.

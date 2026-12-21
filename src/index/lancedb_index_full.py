@@ -10,13 +10,13 @@ validation, because the Task 4.2/4.3 record shape (24 columns, including
 `accession`/`period_end`/`filed_date`/`sic`/`section_id`/`section_title`/
 `char_start`/`char_end`/`content_type`/`table_id`, `chunk_schema_version`
 frozen at 2) is materially different from Task 1.5/3.x's frozen 17-column
-dev-corpus contract - see project_plan/PHASE4_FULL_CORPUS_VECTOR_INDEX.md.
+dev-corpus contract - see internal note PHASE4_FULL_CORPUS_VECTOR_INDEX.
 
 Unlike Task 1.5's `validate_chunk_table()` (which requires ZERO indices of
 any kind), this module's table intentionally carries scalar BTREE indexes
 on `cik`/`fiscal_year` (Task 3.9's two validated discriminative
 pre-filter dimensions, reused unchanged - see
-project_plan/PHASE3_METADATA_PREFILTERING.md) for production filtered-scan
+internal note PHASE3_METADATA_PREFILTERING) for production filtered-scan
 performance at 10.5M rows. A scalar index changes filter-scan performance
 only, never vector-search results/ranking - so `validate_chunk_table()`
 here asserts zero *vector/ANN* indexes specifically, not zero indexes of
@@ -25,8 +25,8 @@ any kind.
 No ANN index, no quantization: Phase 3 never validated a quantization
 strategy against the real ablation-selected stack (flat/exact search
 throughout Phase 3, documented as an honest gap in
-project_plan/SERVING_FEASIBILITY.md's Task 3.14 re-check) - so
-PROJECT_EXECUTION.md's Task 4.4 "apply selected quantization strategy
+internal note SERVING_FEASIBILITY's Task 3.14 re-check) - so
+the internal plan's Task 4.4 "apply selected quantization strategy
 only if Phase 3 validated it" resolves to: apply none.
 """
 

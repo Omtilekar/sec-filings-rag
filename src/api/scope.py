@@ -41,7 +41,7 @@ from src.router.understanding import (
 
 _log = get_logger(__name__)
 
-# EDGAR-CORPUS span of the production index (project_plan/PHASE4_FULL_CORPUS_NORMALIZATION.md).
+# EDGAR-CORPUS span of the production index (internal note PHASE4_FULL_CORPUS_NORMALIZATION).
 # Distinct from the 2016-2020 XBRL window, which only governs structured facts.
 DENSE_CORPUS_FISCAL_YEAR_WINDOW = (1993, 2020)
 SUPPORTED_FORM_TYPES = frozenset({"10-K"})

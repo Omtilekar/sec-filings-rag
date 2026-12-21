@@ -58,7 +58,7 @@ CONFIG_RELATIVE_PATH = Path("configs") / "normalize_development_corpus.json"
 # The 7 manifest filings verified (Step 9/10 of Task 1.2) to have all 20
 # EDGAR-CORPUS section_* columns present but empty-string in the source
 # data itself - not a join/resolution bug. User-approved: normalize as
-# frontmatter-only documents. See project_plan/PHASE1_NORMALIZATION.md.
+# frontmatter-only documents. See internal note PHASE1_NORMALIZATION.
 KNOWN_EMPTY_BODY_DOCUMENT_IDS: frozenset[str] = frozenset({
     "18498_2018.htm",
     "1324424_2018.htm",

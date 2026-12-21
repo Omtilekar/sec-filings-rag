@@ -3,7 +3,7 @@
 Portable unit tests use a synthetic in-memory DuckDB database whose
 facts/submissions schema exactly mirrors the real data/xbrl.duckdb schema
 (verified directly against the real database before writing this file -
-see project_plan/PHASE2_TRUTH_CONTRACT.md), together with the real,
+see internal note PHASE2_TRUTH_CONTRACT), together with the real,
 tracked `configs/eval_tags.yaml` registry (a small versioned config file,
 not frozen local data - loading it in a portable test is no different
 from any other test reading a tracked repo file). A separate
@@ -285,7 +285,7 @@ def test_zero_value_not_silently_discarded():
 
 def test_no_materiality_filter_small_value_still_eligible():
     """Materiality is deliberately out of scope for truth validity
-    (PROJECT_EXECUTION.md Task 2.1 checklist) - a tiny value must still
+    (the internal plan Task 2.1 checklist) - a tiny value must still
     be returned."""
     con = _con()
     _insert_submission(con)

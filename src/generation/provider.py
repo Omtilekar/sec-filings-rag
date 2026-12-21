@@ -5,7 +5,7 @@ schema, error translation) behind a small interface so the OpenRouter
 adapter (src/generation/openrouter.py) can be replaced later without
 touching retrieval or prompt-construction code. OpenRouter is the Phase 1
 *testing* provider, not a frozen architectural choice - see
-project_plan/PHASE1_GENERATION.md.
+internal note PHASE1_GENERATION.
 """
 
 from __future__ import annotations

@@ -15,7 +15,7 @@ performs no filesystem writes; only `ensure_dir()` does, and only inside
 `artifacts/`/`results/`.
 
 Backend: local filesystem only. No S3/cloud backend exists - see
-project_plan/STORAGE.md for the documented future-compatibility boundary.
+internal note STORAGE for the documented future-compatibility boundary.
 """
 
 from __future__ import annotations
@@ -178,7 +178,7 @@ class StoragePaths:
         the 1,500/1,493-document development chunk artifact that already
         lives at `chunks_dir(chunk_config_hash)` for this exact same
         chunk_config_hash (Task 3.2's winner is reused unchanged, not
-        recomputed - see project_plan/PHASE4_FULL_CORPUS_CHUNKING.md)."""
+        recomputed - see internal note PHASE4_FULL_CORPUS_CHUNKING)."""
         from src.artifacts.versioning import validate_sha256
         validate_sha256(phase_4_1_config_hash, "phase_4_1_config_hash")
         validate_sha256(chunk_config_hash, "chunk_config_hash")
@@ -270,7 +270,7 @@ class StoragePaths:
         """Task 4.5 - a serving-appropriate, partitioned-Parquet re-export
         of a subset of the frozen `data/xbrl.duckdb` `facts`/`submissions`
         tables. `data/xbrl.duckdb` itself is untouched and remains the
-        offline-analysis source of truth (per PROJECT_EXECUTION.md's Task
+        offline-analysis source of truth (per the internal plan's Task
         4.5 wording) - this is a purely additive, physical I/O
         reorganization for production query patterns, never a semantic
         recomputation (no eligibility filtering/dedup from

@@ -12,7 +12,7 @@ and changed the default legacy route against B7u1 s7.6 / Group 5 I10 (legacy unc
   * legacy /query: unchanged. A single-value question with no structured lookup (F-014 / F-015 shapes) still makes one filtered
     dense call and no XBRL lookup (a value question silently run as a narrative search). Keeping legacy unchanged is the currently
     approved, frozen default (B7u1 s7.6 / Group 5 I10); changing it requires an owner decision
-    (project_plan/GROUP5_5_1Y_WORKBENCH_RELIABILITY_AND_INDEPENDENT_EVALUATION.md section 9 item 2). Today's behaviour is pinned as
+    (internal note GROUP5_5_1Y_WORKBENCH_RELIABILITY_AND_INDEPENDENT_EVALUATION section 9 item 2). Today's behaviour is pinned as
     a characterization; the outcome under the section 9 item 2 options that would change legacy ('approve a legacy clarification
     rule' / 'retire value questions from legacy in favour of the workbench', both needing B7u1 s7.6 / I10 amended) is a strict
     xfail. If the owner keeps the legacy route unchanged, that xfail must be REMOVED, not flipped. The D2 dense fallback after a
@@ -323,7 +323,7 @@ def test_suggestions_for_f014_f015_shaped_questions_propose_no_kind_and_adopt_no
     assert r["status"] == "needs_selection" and r["reasons"] == ["company_required", "form_required", "task_required", "period_required"]
     assert r["canonical_task"] is None and r["confirmation_digest"] is None and r["plan"] is None
     assert [c["cik"] for c in r["suggestions"]["companies"]] == [cik] and r["suggestions"]["fiscal_year"] == fy
-    # CHARACTERIZATION of the DOCUMENTED Group 5 contract s4 gap (project_plan/GROUP5_HYBRID_PRODUCT_CONTRACT.md s4, Q01: "task kind
+    # CHARACTERIZATION of the DOCUMENTED Group 5 contract s4 gap (internal note GROUP5_HYBRID_PRODUCT_CONTRACT s4, Q01: "task kind
     # not proposed"), NOT desired behaviour: no task kind is proposed. Update this line when that gap is closed.
     assert sorted(r["suggestions"]) == ["companies", "fiscal_year", "fiscal_year_candidates", "tags"]
 
@@ -549,7 +549,7 @@ D2_Q = "What was ACME CORP's research and development expense in fiscal 2019?"
 def test_legacy_d2_characterization_lookup_miss_falls_back_to_dense():
     # CHARACTERIZATION of today's legacy behaviour, which is the documented design of the legacy route (src/api/service.py module
     # docstring) under the approved 'legacy unchanged' default (B7u1 s7.6 / Group 5 I10); D2 is listed for an owner decision in
-    # project_plan/GROUP5_5_1Y_WORKBENCH_RELIABILITY_AND_INDEPENDENT_EVALUATION.md section 9 item 2. Today a structured lookup that WAS
+    # internal note GROUP5_5_1Y_WORKBENCH_RELIABILITY_AND_INDEPENDENT_EVALUATION section 9 item 2. Today a structured lookup that WAS
     # made and missed falls back to one filtered dense call. Pinned so silent drift is visible. The outcome under the no-fallback
     # option is the strict xfail below; if the owner keeps D2, remove the xfail and keep this pin as approved behaviour.
     out, x, gen = legacy(D2_Q, outcome="not_found")

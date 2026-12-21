@@ -21,7 +21,7 @@ versioning contract - no second versioning system is introduced).
 Score semantics are identical to the dev retriever: `distance` is the raw
 LanceDB cosine `_distance` (lower is better) and `score = 1.0 - distance`.
 The frozen CRAG threshold is NOT applied here (see
-project_plan/TASK_4A_PRODUCTION_DENSE_RETRIEVER.md).
+internal note TASK_4A_PRODUCTION_DENSE_RETRIEVER).
 """
 
 from __future__ import annotations

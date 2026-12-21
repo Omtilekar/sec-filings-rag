@@ -9,7 +9,7 @@ second, independently-decided mapping. This module owns:
 - failing loudly (never silently skipping) on any malformed entry,
 - a deterministic, timestamp-free semantic hash of the registry.
 
-See `project_plan/PHASE2_TAG_REGISTRY.md` for the real-data evidence
+See internal note PHASE2_TAG_REGISTRY for the real-data evidence
 behind every tag's frozen `qtrs`/`period_type`/`unit`/`enabled` values.
 """
 

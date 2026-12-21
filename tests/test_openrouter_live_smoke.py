@@ -1,7 +1,7 @@
 """generation_api-marked: a real OpenRouter chat-completion call.
 
 Tightened 2026-09-16 (Task 4.7 incident - see
-project_plan/PHASE4_INPUT_GUARDRAILS.md's "Unintended live API calls"
+docs/design/PHASE4_INPUT_GUARDRAILS.md's "Unintended live API calls"
 section): merely having OPENROUTER_API_KEY/GENERATION_MODEL configured in
 `.env` is no longer sufficient to run this test for real. `python-dotenv`
 populates `os.environ` from `.env` as a side effect of importing

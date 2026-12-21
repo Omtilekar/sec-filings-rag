@@ -2,7 +2,7 @@
 # requirements.txt or requirements-dev.txt — sentence-transformers/transformers
 # declare a generic `torch` dependency that would otherwise let pip replace this
 # exact CUDA build with a default (often CPU-only) wheel. See
-# project_plan/DEPENDENCIES.md for the full explanation.
+# internal note DEPENDENCIES for the full explanation.
 #
 # Validated 2026-08-26 (Task 0.2) on:
 #   NVIDIA GeForce RTX 5060 Laptop GPU, driver 610.74, driver-supported CUDA 13.3
