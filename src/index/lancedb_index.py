@@ -1,7 +1,7 @@
 """Task 1.5 - minimal exact-cosine LanceDB vector index.
 
 Frozen Phase 1 vector-index contract (Decisions 1-4 explicitly approved
-before this task began - see project_plan/PHASE1_VECTOR_INDEX.md):
+before this task began - see internal note PHASE1_VECTOR_INDEX):
 
 - plain LanceDB table, exact/flat search, NO ANN index
 - cosine distance metric, requested explicitly (LanceDB's default is L2)

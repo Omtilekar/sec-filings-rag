@@ -1,7 +1,7 @@
 """Tests for src/guards/output.py (Task 4.9).
 
 Portable, deterministic, no network/model/LLM anywhere. Covers every
-guard category PROJECT_EXECUTION.md's Task 4.9 checklist requires,
+guard category the internal plan's Task 4.9 checklist requires,
 translated into the collapsed rule set documented in the module's own
 docstring (see that docstring for exactly which roadmap item maps to
 which check).

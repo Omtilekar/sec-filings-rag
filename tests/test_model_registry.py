@@ -89,7 +89,7 @@ def test_nomic_query_and_passage_prefixes_differ():
 
 
 def test_no_candidate_requires_unapproved_trust_remote_code():
-    # Verified empirically (see project_plan/PHASE3_EMBEDDING_MODEL_BENCHMARK.md):
+    # Verified empirically (see internal note PHASE3_EMBEDDING_MODEL_BENCHMARK):
     # none of the four frozen candidates need trust_remote_code=True with the
     # installed transformers/sentence-transformers versions.
     assert all(c.trust_remote_code is False for c in mr.ALL_CANDIDATES)

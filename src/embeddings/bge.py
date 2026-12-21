@@ -1,7 +1,7 @@
 """Task 1.4 - baseline BGE embedding pipeline for BAAI/bge-small-en-v1.5.
 
 Frozen Phase 1 embedding contract (all user-approved or sourced directly
-from the cached model's own README - see project_plan/PHASE1_EMBEDDINGS.md
+from the cached model's own README - see internal note PHASE1_EMBEDDINGS
 for the full rationale of each):
 
 - model: BAAI/bge-small-en-v1.5, fixed revision, loaded offline only

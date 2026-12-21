@@ -4,7 +4,7 @@ six intents this project's frozen DEV corpus (`results/phase_2_4_dev.json`)
 actually has labeled examples for: `xbrl_fact`, `numeric_derived`,
 `cross_entity`, `unanswerable`, `out_of_scope`, `advice`.
 
-Scope note (user-approved, 2026-09-12): PROJECT_EXECUTION.md's Task 3.8
+Scope note (user-approved, 2026-09-12): the internal plan's Task 3.8
 lists 10 target intents, but the entire 1,932-question DEV corpus has
 ZERO examples of `numeric_narrative`, `narrative`, or `section_summary`
 (verified by exhaustively counting every `(category, subtype)` shape

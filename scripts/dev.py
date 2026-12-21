@@ -10,7 +10,7 @@
 Thin wrappers around already-implemented, already-tested project behavior
 (src.config, src.storage, pytest, torch) - not a second implementation of
 any of them, and not a general task runner. See
-project_plan/DEVELOPER_COMMANDS.md.
+internal note DEVELOPER_COMMANDS.
 
 Repository root is resolved from this script's own location, not the
 current working directory, so it works when invoked from anywhere.
@@ -88,7 +88,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     if not in_venv:
         ok = False
         print("    Not running inside a virtual environment.")
-        print("    See project_plan/ENVIRONMENT.md to create/activate .venv.")
+        print("    Create one with: python -m venv .venv")
 
     pip_check = subprocess.run(
         [sys.executable, "-m", "pip", "check"], cwd=REPO_ROOT, capture_output=True, text=True
@@ -227,7 +227,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="dev.py",
         description="Phase 0 developer command interface - thin wrappers around "
-        "src.config / src.storage / pytest / torch. See project_plan/DEVELOPER_COMMANDS.md.",
+        "src.config / src.storage / pytest / torch.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 

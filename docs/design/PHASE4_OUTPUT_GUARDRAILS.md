@@ -14,7 +14,7 @@ be released to the user under the project's frozen output contract?*
 
 ## Authoritative requirement
 
-`PROJECT_EXECUTION.md`'s Task 4.9 checklist (6 items):
+the internal plan's Task 4.9 checklist (6 items):
 
 ```text
 - [x] Verify cited chunk IDs exist.
@@ -48,7 +48,7 @@ decision:
 
 1. This very task's own "Abstention Semantics" section: *"do not
    require a citation for a legitimate abstention unless the roadmap
-   explicitly says otherwise"* — `PROJECT_EXECUTION.md`'s checklist does
+   explicitly says otherwise"* — the internal plan's checklist does
    not say otherwise (it never mentions abstention).
 2. `src.eval.citation_integrity.evaluate_citation_integrity()` (Task
    1.8) already flags a zero-citation answer as `missing_required_
@@ -220,8 +220,8 @@ src/generation/minimal.py                          (output-guard step wired in)
 tests/test_output_guards.py                        (new)
 tests/test_output_guards_static_safety.py          (new)
 tests/test_minimal_generation.py                   (+6 tests)
-project_plan/PHASE4_OUTPUT_GUARDRAILS.md           (this file)
-project_plan/REPOSITORY_STRUCTURE.md               (updated)
+docs/design/PHASE4_OUTPUT_GUARDRAILS.md           (this file)
+internal note REPOSITORY_STRUCTURE               (updated)
 results/phase_4_9_output_guardrails_summary.json   (new, tracked)
 Progress.md                                        (updated)
 ```

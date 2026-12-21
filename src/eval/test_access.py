@@ -15,7 +15,7 @@ Two kinds of access exist:
                          at `MAX_EVALUATION_RUNS` (3) for the project's
                          documented three-run policy (baseline+rerank,
                          router+CRAG, final) - see
-                         `project_plan/PHASE2_DEV_TEST_SPLIT.md`. A fourth
+                         internal note PHASE2_DEV_TEST_SPLIT. A fourth
                          run raises unless the caller passes
                          `allow_override=True` explicitly.
 """

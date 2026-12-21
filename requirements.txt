@@ -1,6 +1,6 @@
 # Direct runtime/project dependencies. torch is intentionally NOT listed here —
 # it is owned by requirements-gpu.txt, which must be installed first (see
-# project_plan/DEPENDENCIES.md).
+# internal note DEPENDENCIES).
 #
 # Install with (after requirements-gpu.txt):
 #   python -m pip install -r requirements.txt
@@ -50,7 +50,7 @@ pyyaml==6.0.3
 # HTML/XHTML parsing this project uses (verified directly: identical
 # text/table counts on a real filing) without OCR/vision dependencies at
 # all - consistent with this project's own rule (no OCR for HTML,
-# project_plan/PHASE2_PRIMARY_EVIDENCE.md's "Docling contract").
+# internal note PHASE2_PRIMARY_EVIDENCE's "Docling contract").
 # docling-parse is declared explicitly too: docling.document_converter
 # imports it unconditionally at module level for its PDF backend (even
 # though this project only exercises the HTML backend), and it is not

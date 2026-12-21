@@ -1,12 +1,12 @@
 """Tests for src/guards/input.py (Task 4.7).
 
 Portable, deterministic, no network/model/LLM anywhere. Covers every
-guard category PROJECT_EXECUTION.md's Task 4.7 checklist requires
+guard category the internal plan's Task 4.7 checklist requires
 (request length limits, scope enforcement, advice detection/refusal,
 PII checks, injection-pattern handling) plus structural validation and
 determinism. Rate limiting is documented, not implemented, here - see
 src.guards.input.RATE_LIMITING_STRATEGY and
-project_plan/PHASE4_INPUT_GUARDRAILS.md.
+docs/design/PHASE4_INPUT_GUARDRAILS.md.
 """
 
 import pytest

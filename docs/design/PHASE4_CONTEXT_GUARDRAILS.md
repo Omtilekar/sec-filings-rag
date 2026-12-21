@@ -14,7 +14,7 @@ current dense runtime now also has an upstream retrieval-security layer
 (`src/security/retrieval_guard.py`) that filters high-confidence
 poisoned, suspicious, duplicate, and provenance-invalid dense candidates
 before this context guard and before prompt construction. See
-`project_plan/PHASE4_RETRIEVAL_SECURITY.md`.
+internal note PHASE4_RETRIEVAL_SECURITY.
 
 Separate from Task 4.7 (answers "was the input acceptable," before
 routing) and from a later output-guardrail task (answers "is the
@@ -28,7 +28,7 @@ The draft task prompt this work started from described an elaborate
 production framework (multi-route `ContextGuardResult`, size/token
 budgets, scope-leak-vs-predicate rejection, ~7 reason codes, filtering
 policy for partially-unsafe evidence). The actual authoritative
-`PROJECT_EXECUTION.md` Task 4.8 checklist is materially **narrower**:
+The internal plan's Task 4.8 checklist is materially **narrower**:
 
 ```text
 ### 4.8 Context guardrails
@@ -45,7 +45,7 @@ narrower authoritative checklist rather than building the elaborate
 framework: no context-size/token-budget guard, no scope-leak-vs-CIK
 validator, no content-based injection *rejection* for context (see
 "Why no context-injection rejection rule" below), no empty-context
-abstention policy — none of these appear in `PROJECT_EXECUTION.md`'s
+abstention policy — none of these appear in the internal plan's
 five bullets, and inventing them would have been exactly the kind of
 unauthorized scope expansion this project's own conventions warn
 against.
@@ -112,7 +112,7 @@ doc{i}.htm::chunk{i}" in prompt`) still pass unchanged.
 This is currently the **only** route with a real generation-prompt
 formatter in this codebase — Task 3.10/3.11's structured SQL/XBRL path
 and Task 3.12's tree-navigation path answer deterministically without
-constructing an LLM prompt at all (per `PROJECT_SPEC.md`: "Hallucinated
+constructing an LLM prompt at all (per the internal spec: "Hallucinated
 financial figures | Numeric questions answered by SQL over XBRL, not
 retrieval"). Delimiting is therefore implemented and tested for the
 dense route only — an honest scoping, not a claim of formatting those
@@ -181,7 +181,7 @@ arbitrary natural-language documents that can legitimately contain
 almost any phrase, including ones that superficially resemble
 instructions ("management will **ignore** any request that is not
 properly documented," "the **system** of internal controls," etc.).
-`PROJECT_EXECUTION.md`'s checklist does not ask for context-side
+the internal plan's checklist does not ask for context-side
 rejection on keyword match — only for delimiting (structural isolation)
 and a test that overriding doesn't work — so no such rule was added.
 This is the single largest way this task's implementation differs from
@@ -305,8 +305,8 @@ scripts/smoke_citation_integrity.py                (defensive None-check, manual
 tests/test_context_guards.py                       (new)
 tests/test_context_guards_static_safety.py         (new)
 tests/test_minimal_generation.py                   (+13 tests)
-project_plan/PHASE4_CONTEXT_GUARDRAILS.md          (this file)
-project_plan/REPOSITORY_STRUCTURE.md               (updated)
+docs/design/PHASE4_CONTEXT_GUARDRAILS.md          (this file)
+internal note REPOSITORY_STRUCTURE               (updated)
 results/phase_4_8_context_guardrails_summary.json  (new, tracked)
 Progress.md                                        (updated)
 ```
@@ -314,7 +314,7 @@ Progress.md                                        (updated)
 ## Known limitations
 
 - No context-size/token-budget enforcement — not in the authoritative
-  checklist; `PROJECT_EXECUTION.md` names no such requirement or
+  checklist; the internal plan names no such requirement or
   existing frozen budget to reuse.
 - No scope-leak-vs-predicate validation (e.g. "does this chunk's CIK
   match the question's resolved CIK") — not in the authoritative

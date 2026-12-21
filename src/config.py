@@ -31,7 +31,7 @@ GUARD_LAYERS = frozenset({"input", "scope", "identity", "retrieval_security", "c
 # Single rules of the scope layer, switchable as "scope.<rule>"; plain "scope" switches off all of them.
 SCOPE_RULES = frozenset({"multi_value", "company_ambiguous", "company_required", "fiscal_year", "form_type", "calculation", "period_required"})
 
-# Task 4.7 - input-guardrail request-length hard limit. PROJECT_SPEC.md's
+# Task 4.7 - input-guardrail request-length hard limit. The internal spec's
 # "## 8. Guardrails" table names "Length cap | Hard limit" but no concrete
 # number anywhere in the repository - 2000 was an explicit user decision
 # (2026-09-16), not invented silently: generous for a real financial

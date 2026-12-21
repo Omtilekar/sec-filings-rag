@@ -66,7 +66,7 @@ CROSS_ENCODER_MINILM_L6 = RerankerModelSpec(
     trust_remote_code=False, license="apache-2.0", model_size_bytes=91_815_758,
 )
 
-# P1-07: chosen on tuning questions, confirmed once on 70 unseen ones (agent_work/reports/P1-07_retrieval_ranking.md).
+# P1-07: chosen on tuning questions, confirmed once on 70 unseen ones (docs/retrieval_ranking.md).
 BGE_RERANKER_V2_M3 = RerankerModelSpec(
     candidate_id="bge_reranker_v2_m3", repository="BAAI/bge-reranker-v2-m3",
     revision="953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",

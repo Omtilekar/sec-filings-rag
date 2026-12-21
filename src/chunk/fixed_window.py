@@ -5,7 +5,7 @@ scripts/chunk_development_corpus.py for orchestration (loading the offline
 tokenizer, enumerating normalized documents, writing Parquet).
 
 Frozen Phase 1 chunking contract (all user-approved - see
-project_plan/PHASE1_CHUNKING.md for the full rationale of each decision):
+internal note PHASE1_CHUNKING for the full rationale of each decision):
 
 - tokenizer: BAAI/bge-small-en-v1.5 (offline, cached, fixed revision)
 - window_size_tokens = 512, stride_tokens = 512 (zero overlap)

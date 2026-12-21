@@ -6,7 +6,7 @@ Reuses Task 2.1/2.2's frozen `src.eval.truth_contract.eligible_facts()`
 UNMODIFIED as the production fact selector - never a second,
 independently-decided qtrs/unit/eligibility rule. A tag outside the
 frozen `configs/eval_tags.yaml` registry (an "unsupported numeric
-narrative" concept, in PROJECT_EXECUTION.md's own Task 3.10 wording)
+narrative" concept, in the internal plan's own Task 3.10 wording)
 always resolves to `outcome="unsupported_tag"` here - it is never
 silently answered, matching the frozen registry's own refusal
 semantics used throughout Task 2.1-2.2.

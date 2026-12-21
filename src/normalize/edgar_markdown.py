@@ -1,6 +1,6 @@
 """Task 1.2 - minimal EDGAR-CORPUS -> Markdown normalization.
 
-Deliberately crude, per PROJECT_EXECUTION.md: fixed SEC-item ordering,
+Deliberately crude, per the internal plan: fixed SEC-item ordering,
 whitespace/newline normalization only, deterministic YAML frontmatter, no
 semantic cleaning, no invented text. Pure/deterministic logic only - no
 filesystem or database access lives in this module (see
@@ -37,7 +37,7 @@ FRONTMATTER_KEYS: tuple[str, ...] = (
 # here: only 26.51% of full EDGAR-CORPUS CIKs (6,877/25,937; 34.09% of rows,
 # 31,047/91,086 - measured directly against data/xbrl.duckdb) have any XBRL
 # submissions record to look a company name up from. See
-# project_plan/PHASE4_FULL_CORPUS_NORMALIZATION.md.
+# internal note PHASE4_FULL_CORPUS_NORMALIZATION.
 FULL_CORPUS_FRONTMATTER_KEYS: tuple[str, ...] = (
     "cik", "company", "form_type", "fiscal_year", "source",
     "source_filename", "document_id", "source_split",

@@ -26,7 +26,7 @@ is or is not gold-relevant) - no graded relevance scale exists anywhere
 in Task 2.1-2.4's gold labels, so nDCG here is implemented for binary
 relevance only. A future graded-relevance gold label would need a new
 metric_version, not a silent change to this one (Section 14/21 of
-project_plan/PHASE2_EVALUATION_SCHEMA.md's versioning policy).
+internal note PHASE2_EVALUATION_SCHEMA's versioning policy).
 """
 
 from __future__ import annotations

@@ -9,10 +9,10 @@ acquisition and before generation:
 
 Never re-answers "was the original user question acceptable" (Task
 4.7's job, src.guards.input) or "is the generated answer safe" (a later
-output-guardrail task) - see project_plan/PHASE4_CONTEXT_GUARDRAILS.md
+output-guardrail task) - see docs/design/PHASE4_CONTEXT_GUARDRAILS.md
 for the full boundary separation.
 
-Authoritative scope is `PROJECT_EXECUTION.md`'s Task 4.8 checklist
+Authoritative scope is the internal plan's Task 4.8 checklist
 (materially narrower than an earlier elaborate draft prompt - reported,
 not silently expanded):
 
@@ -140,7 +140,7 @@ def check_navigation_context(result) -> ContextGuardDecision:
 # --------------------------------------------------------------- evidence delimiting
 
 def format_evidence_block(*, chunk_id: str, company: str, fiscal_year, document_id: str, text: str) -> str:
-    """"Clearly delimit retrieved evidence" (PROJECT_EXECUTION.md's Task
+    """"Clearly delimit retrieved evidence" (the internal plan's Task
     4.8 checklist, item 2). Wraps one piece of untrusted retrieved text
     in explicit, machine-unambiguous boundary markers, so downstream
     processing (and a human reading the raw prompt) can always tell

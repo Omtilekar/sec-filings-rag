@@ -11,7 +11,7 @@ artifacts/chunks/<chunk_config_hash>/.
 No embedding, no LanceDB, no retrieval, no network access. Pure
 tokenizer/text-processing work only. All chunking-semantics decisions this
 script encodes were explicitly user-approved (Task 1.3) - see
-project_plan/PHASE1_CHUNKING.md for the full rationale of each.
+internal note PHASE1_CHUNKING for the full rationale of each.
 """
 
 from __future__ import annotations

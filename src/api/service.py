@@ -4,7 +4,7 @@ own: no retrieval, no routing heuristics, no SQL fact selection, no
 generation, no citation parsing, no guardrail logic is implemented
 here - all of that is imported and called exactly as Tasks 1.6-4.9 froze
 it ("Keep retrieval/generation logic outside FastAPI" -
-PROJECT_EXECUTION.md's own Task 4.10 bullet).
+the internal plan's own Task 4.10 bullet).
 
 Route coverage (documented, not overclaimed - same honest-scoping
 precedent as Tasks 4.8/4.9): this task's own "Frozen Production Stack"

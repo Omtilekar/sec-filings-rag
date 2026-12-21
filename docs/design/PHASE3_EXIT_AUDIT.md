@@ -3,7 +3,7 @@
 Run per `prompts/phase_3/task_3.99_phase3_autonomous_execution_loop.md`'s
 own instruction: when the roadmap reports no remaining Phase 3 numbered
 implementation tasks, do not immediately declare Phase 3 complete — run
-a dedicated exit audit against `project_plan/PROJECT_EXECUTION.md`'s
+a dedicated exit audit against the internal plan's
 actual exit criteria first.
 
 ## Numbered task completion
@@ -22,12 +22,12 @@ actual exit criteria first.
 | 3.10 | Structured XBRL SQL path | COMPLETE | row `xbrl_sql_path`, trap_leak_rate=0.00% |
 | 3.11 | Deterministic derived calculations | COMPLETE | row `derived_calculations` |
 | 3.12 | Simple tree/section navigation | COMPLETE | row `tree_section_navigation`, scope_leak_rate=0.00% |
-| 3.13 | Maintain the ablation table | COMPLETE (verification-only) | `project_plan/PHASE3_ABLATION_TABLE_MAINTENANCE.md` |
+| 3.13 | Maintain the ablation table | COMPLETE (verification-only) | internal note PHASE3_ABLATION_TABLE_MAINTENANCE |
 | 3.14 | Re-check against Phase 0 serving budget | COMPLETE | `results/phase_3_14_serving_recheck.json` |
 
 All 14 numbered Phase 3 subtasks are complete. None deferred.
 
-## Exit criteria (`project_plan/PROJECT_EXECUTION.md`'s own list)
+## Exit criteria (the internal plan's own list)
 
 | Exit criterion | Evidence | Status | Notes |
 |---|---|---|---|
@@ -39,7 +39,7 @@ All 14 numbered Phase 3 subtasks are complete. None deferred.
 | CRAG thresholds are calibrated on DEV | Task 3.7: Youden's J threshold=0.5531 (J=0.7644) on `top1_score` | PASS | |
 | Router accuracy is measured | Task 3.8: accuracy=85.82% (1658/1932), macro_f1=0.8871, scoped to 6/10 intents (4 have zero DEV examples, user-approved) | PASS | |
 | SQL and narrative paths are separated correctly | Task 3.8 routes `xbrl_fact`→SQL (3.10)/`numeric_derived`,`cross_entity`→derived calc (3.11); Task 3.10's trap population (139 unanswerable-by-construction questions) never confidently answered: `trap_leak_rate=0.00%` | PASS | hard safety invariant verified at 0% |
-| Selected components fit the serving budget measured in Phase 0 | Task 3.14: real stack (Qwen3-Embedding-0.6B dense-only, no reranker) warm p95=1163.0ms → "proceed but constrain reranker/pool" band (reranker constraint trivially met: none selected); Fargate remains the recommended target on the independent, un-overturned cold-start leg | PASS | re-checked, not assumed; decision documented in `project_plan/SERVING_FEASIBILITY.md` |
+| Selected components fit the serving budget measured in Phase 0 | Task 3.14: real stack (Qwen3-Embedding-0.6B dense-only, no reranker) warm p95=1163.0ms → "proceed but constrain reranker/pool" band (reranker constraint trivially met: none selected); Fargate remains the recommended target on the independent, un-overturned cold-start leg | PASS | re-checked, not assumed; decision documented in internal note SERVING_FEASIBILITY |
 | Architecture is stable enough to scale once | Full 323,971-chunk / 1,493-document frozen corpus used throughout Tasks 3.2-3.14 (not a toy sample); every component (router, SQL, derived-calc, nav) built on frozen, reused Phase 2 primitives (`truth_contract`, `tag_registry`, canonical hashing) rather than one-off logic | PASS | qualitative judgment, not a numeric threshold in the roadmap |
 
 **All 9 exit criteria PASS.**
@@ -63,10 +63,10 @@ All 14 numbered Phase 3 subtasks are complete. None deferred.
 
 ## Known, honestly-documented gaps (not exit blockers)
 
-- Router (3.8) scoped to 6/10 intents; `numeric_narrative`/`narrative`/`section_summary` have zero DEV examples anywhere in the 1,932-question corpus — user-approved scope decision, documented in `project_plan/PHASE3_RULES_FIRST_ROUTER.md`.
-- Derived calculations (3.11) scoped to `difference`/`greater_than`; growth-rate and percentage-of-revenue have zero DEV examples — same pattern, documented in `project_plan/PHASE3_DERIVED_CALCULATIONS.md`.
-- Tree/section navigation (3.12) has zero DEV question examples of its target query shape at all; evaluated instead against Task 2.8's own parsed structural corpus (990/1,493 documents) — documented in `project_plan/PHASE3_TREE_SECTION_NAVIGATION.md`.
-- No quantization scheme was ever selected or applied to the production LanceDB index (flat/exact search throughout) — an honest gap against Task 3.14's "after the selected quantization" wording, documented in `project_plan/SERVING_FEASIBILITY.md`.
+- Router (3.8) scoped to 6/10 intents; `numeric_narrative`/`narrative`/`section_summary` have zero DEV examples anywhere in the 1,932-question corpus — user-approved scope decision, documented in internal note PHASE3_RULES_FIRST_ROUTER.
+- Derived calculations (3.11) scoped to `difference`/`greater_than`; growth-rate and percentage-of-revenue have zero DEV examples — same pattern, documented in internal note PHASE3_DERIVED_CALCULATIONS.
+- Tree/section navigation (3.12) has zero DEV question examples of its target query shape at all; evaluated instead against Task 2.8's own parsed structural corpus (990/1,493 documents) — documented in internal note PHASE3_TREE_SECTION_NAVIGATION.
+- No quantization scheme was ever selected or applied to the production LanceDB index (flat/exact search throughout) — an honest gap against Task 3.14's "after the selected quantization" wording, documented in internal note SERVING_FEASIBILITY.
 - Task 3.14's serving re-check did not re-measure cold-start latency; it reasoned from model-size comparison instead (documented explicitly as a limitation).
 
 None of these gaps block any of the 9 stated exit criteria or the controller's 10 invariants above — each is scoped, measured where data exists, and documented rather than silently glossed over.
