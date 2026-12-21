@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEC RAG System Diagram</title>
+<style>
+:root{--bg:#020617;--card:#0e1223;--fg:#f8fafc;--mut:#a3b1c6;--line:#64748b;--io:#94a3b8;--step:#38bdf8;--data:#22c55e;--ai:#c084fc;--safe:#fbbf24;--stop:#f87171}
+:root[data-theme="light"]{--bg:#f8fafc;--card:#fff;--fg:#0f172a;--mut:#475569;--line:#64748b;--io:#64748b;--step:#0369a1;--data:#15803d;--ai:#7e22ce;--safe:#b45309;--stop:#b91c1c}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.scroll{overflow-x:auto}
+svg{display:block;width:100%;min-width:860px;max-width:1400px;margin:0 auto;height:auto}
+rect{fill:var(--card);stroke-width:1.6}
+.io rect{stroke:var(--io)}.step rect{stroke:var(--step)}.data rect{stroke:var(--data)}.ai rect{stroke:var(--ai)}.safe rect{stroke:var(--safe)}.stop rect{stroke:var(--stop)}
+text{fill:var(--fg)}
+.t{font-size:15px;font-weight:600;text-anchor:middle}.s{font-size:12px;fill:var(--mut);text-anchor:middle}.m{font-size:12px;fill:var(--mut);text-anchor:middle}.h{font-size:17px;font-weight:700}
+.a{fill:none;stroke:var(--line);stroke-width:1.6}.a.no{stroke:var(--stop);stroke-dasharray:5 4}.d{stroke:var(--line);stroke-opacity:.4}
+#h path{fill:var(--line)}#hs path{fill:var(--stop)}
+.key{display:flex;flex-wrap:wrap;gap:8px 20px;max-width:1400px;margin:12px auto 0;padding:0;list-style:none;font-size:13px;color:var(--mut)}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px;border:2px solid;margin-right:6px;vertical-align:-2px}
+.note{max-width:1400px;margin:12px auto 0;font-size:13px;line-height:1.5;color:var(--mut)}
+</style>
+<script>
+// Follow the app's theme when embedded; ?theme=light|dark or the system setting otherwise.
+(function () {
+  var root = document.documentElement, host = null;
+  try { if (window.parent !== window) host = window.parent.document.documentElement; } catch (e) { host = null; }
+  function apply() {
+    var theme = new URLSearchParams(location.search).get("theme") || (host && host.getAttribute("data-theme"));
+    if (theme !== "light" && theme !== "dark") theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    root.setAttribute("data-theme", theme);
+  }
+  apply();
+  if (host) new MutationObserver(apply).observe(host, { attributes: true, attributeFilter: ["data-theme"] });
+})();
+</script>
+</head>
+<body>
+<div class="scroll">
+<svg viewBox="0 0 1170 686" role="img" aria-labelledby="dt dd">
+<title id="dt">SEC RAG system architecture</title>
+<desc id="dd">A question passes input checks, company and year matching and scope rules, or is refused. Reported figures and ratios are answered from the SEC figures database without an AI model. Other questions use one filing from the passage index, a reranker, a passage screen, a local AI model and a final check of the answer.</desc>
+<defs><marker id="h" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z"/></marker><marker id="hs" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z"/></marker></defs>
+<text class="h" x="20" y="30">Answering a question</text>
+<g class="io"><rect x="20" y="72" width="165" height="66" rx="9"/><text class="t" x="102.5" y="100">Question</text><text class="s" x="102.5" y="119">typed by the user</text></g>
+<g class="safe"><rect x="213" y="72" width="165" height="66" rx="9"/><text class="t" x="295.5" y="100">Input checks</text><text class="s" x="295.5" y="119">injection, advice</text></g>
+<g class="step"><rect x="406" y="72" width="165" height="66" rx="9"/><text class="t" x="488.5" y="100">Understand it</text><text class="s" x="488.5" y="119">company and year</text></g>
+<g class="safe"><rect x="599" y="72" width="165" height="66" rx="9"/><text class="t" x="681.5" y="95">Can it answer?</text><text class="s" x="681.5" y="112">scope rules,</text><text class="s" x="681.5" y="126">data available</text></g>
+<g class="stop"><rect x="985" y="72" width="165" height="66" rx="9"/><text class="t" x="1067.5" y="100">Refuse</text><text class="s" x="1067.5" y="119">and say why</text></g>
+<path class="a " d="M185 105H210" marker-end="url(#h)"/>
+<path class="a " d="M378 105H403" marker-end="url(#h)"/>
+<path class="a " d="M571 105H596" marker-end="url(#h)"/>
+<path class="a no" d="M764 105H982" marker-end="url(#hs)"/>
+<text class="m" x="874.5" y="97">no</text>
+<path class="a no" d="M295.5 72V50H1067.5V69" marker-end="url(#hs)"/>
+<text class="m" x="874.5" y="43">blocked</text>
+<path class="a " d="M681.5 138V172H102.5V271" marker-end="url(#h)"/>
+<text class="m" x="488.5" y="165">yes</text>
+<g class="step"><rect x="20" y="274" width="165" height="66" rx="9"/><text class="t" x="102.5" y="302">Pick a route</text><text class="s" x="102.5" y="321">figure, ratio or text?</text></g>
+<path class="a " d="M185 296H199V245H210" marker-end="url(#h)"/>
+<path class="a " d="M185 318H199V369H210" marker-end="url(#h)"/>
+<g class="data"><rect x="213" y="212" width="165" height="66" rx="9"/><text class="t" x="295.5" y="235">SEC figures</text><text class="s" x="295.5" y="252">exact lookup in</text><text class="s" x="295.5" y="266">DuckDB</text></g>
+<g class="step"><rect x="406" y="212" width="165" height="66" rx="9"/><text class="t" x="488.5" y="235">Ratio formulas</text><text class="s" x="488.5" y="252">18 fixed formulas,</text><text class="s" x="488.5" y="266">ratio questions only</text></g>
+<g class="io"><rect x="985" y="212" width="165" height="66" rx="9"/><text class="t" x="1067.5" y="240">Answer</text><text class="s" x="1067.5" y="259">with its source</text></g>
+<path class="a " d="M378 245H403" marker-end="url(#h)"/>
+<path class="a " d="M571 245H982" marker-end="url(#h)"/>
+<text class="m" x="778.0" y="237">no AI model involved</text>
+<g class="data"><rect x="213" y="336" width="165" height="66" rx="9"/><text class="t" x="295.5" y="359">Passage index</text><text class="s" x="295.5" y="376">narrowed to one</text><text class="s" x="295.5" y="390">company and year</text></g>
+<g class="ai"><rect x="406" y="336" width="165" height="66" rx="9"/><text class="t" x="488.5" y="359">Reranker</text><text class="s" x="488.5" y="376">scores the filing,</text><text class="s" x="488.5" y="390">keeps the best 10</text></g>
+<g class="safe"><rect x="599" y="336" width="165" height="66" rx="9"/><text class="t" x="681.5" y="364">Screen passages</text><text class="s" x="681.5" y="383">hidden instructions</text></g>
+<g class="ai"><rect x="792" y="336" width="165" height="66" rx="9"/><text class="t" x="874.5" y="359">Local AI model</text><text class="s" x="874.5" y="376">Qwen 3.5 9B writes</text><text class="s" x="874.5" y="390">the answer</text></g>
+<g class="safe"><rect x="985" y="336" width="165" height="66" rx="9"/><text class="t" x="1067.5" y="364">Check the answer</text><text class="s" x="1067.5" y="383">citations, output</text></g>
+<path class="a " d="M378 369H403" marker-end="url(#h)"/>
+<path class="a " d="M571 369H596" marker-end="url(#h)"/>
+<path class="a " d="M764 369H789" marker-end="url(#h)"/>
+<path class="a " d="M957 369H982" marker-end="url(#h)"/>
+<path class="a " d="M1067.5 336V281" marker-end="url(#h)"/>
+<path class="d" d="M20 446H1150"/>
+<text class="h" x="20" y="482">Built beforehand</text>
+<g class="io"><rect x="20" y="512" width="165" height="66" rx="9"/><text class="t" x="102.5" y="535">10-K filings</text><text class="s" x="102.5" y="552">EDGAR-CORPUS,</text><text class="s" x="102.5" y="566">1993 to 2020</text></g>
+<g class="step"><rect x="213" y="512" width="165" height="66" rx="9"/><text class="t" x="295.5" y="540">Clean the text</text><text class="s" x="295.5" y="559">one format</text></g>
+<g class="step"><rect x="406" y="512" width="165" height="66" rx="9"/><text class="t" x="488.5" y="540">Split</text><text class="s" x="488.5" y="559">256-token passages</text></g>
+<g class="ai"><rect x="599" y="512" width="165" height="66" rx="9"/><text class="t" x="681.5" y="540">Embed</text><text class="s" x="681.5" y="559">Qwen3 Embedding 0.6B</text></g>
+<g class="data"><rect x="792" y="512" width="165" height="66" rx="9"/><text class="t" x="874.5" y="535">Passage index</text><text class="s" x="874.5" y="552">LanceDB,</text><text class="s" x="874.5" y="566">10.5M passages</text></g>
+<path class="a " d="M185 545H210" marker-end="url(#h)"/>
+<path class="a " d="M378 545H403" marker-end="url(#h)"/>
+<path class="a " d="M571 545H596" marker-end="url(#h)"/>
+<path class="a " d="M764 545H789" marker-end="url(#h)"/>
+<g class="io"><rect x="20" y="602" width="165" height="66" rx="9"/><text class="t" x="102.5" y="630">SEC XBRL data</text><text class="s" x="102.5" y="649">reported figures</text></g>
+<g class="step"><rect x="213" y="602" width="165" height="66" rx="9"/><text class="t" x="295.5" y="630">Check and load</text><text class="s" x="295.5" y="649">into one database</text></g>
+<g class="data"><rect x="792" y="602" width="165" height="66" rx="9"/><text class="t" x="874.5" y="625">SEC figures</text><text class="s" x="874.5" y="642">DuckDB,</text><text class="s" x="874.5" y="656">90.7M facts</text></g>
+<path class="a " d="M185 635H210" marker-end="url(#h)"/>
+<path class="a " d="M378 635H789" marker-end="url(#h)"/>
+</svg>
+</div>
+<ul class="key">
+<li><i style="color:var(--step)"></i>Processing step</li><li><i style="color:var(--data)"></i>Stored data</li><li><i style="color:var(--ai)"></i>AI model</li><li><i style="color:var(--safe)"></i>Safety check</li><li><i style="color:var(--stop)"></i>Refusal</li>
+</ul>
+<p class="note">Shown with the demo settings (<code>scripts/demo.py</code>). Two rarer paths are not drawn. A filing with more than 512 passages is first cut to the top 256 by keyword and the top 256 by embedding. If the company or year is not recognised, embedding search covers a wider set of filings, without the reranker.</p>
+</body>
+</html>
