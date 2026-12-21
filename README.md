@@ -32,6 +32,7 @@ flowchart LR
 
 - **Numbers come from a database, not the language model.** Reported figures are looked up in the SEC's structured XBRL data, and 18 common ratios are calculated from them with fixed formulas.
 - **Search is narrowed to one company and year first** when both can be identified. Most wrong answers in financial search come from the right company but the wrong year.
+- **No citation, no answer.** A model reply that cites no passage is shown as a refusal. Of 89 replies in a check on 196 questions, 6 cited nothing; all 6 were the model saying the filing did not contain the answer.
 - **Every guard can be switched on or off by name**, so its cost in wrongly blocked questions can be measured.
 
 **Data:** 10.5 million passages from 90,239 company-years of 10-K filings (1993–2020, EDGAR-CORPUS), and 90.7 million XBRL facts.
@@ -50,7 +51,7 @@ flowchart LR
 
 It is a small test, and the questions were written and graded with an AI assistant, so treat 77% as an estimate.
 
-**Development set (200 questions, used for tuning, so not an accuracy claim):** all 100 answerable questions correct; of 100 it should not answer, 92 refused, 7 declined by the model and 1 answered.
+**Development set (200 questions, used for tuning, so not an accuracy claim):** all 100 answerable questions correct; of 100 it should not answer, 97 refused, 2 declined by the model in a reply that still cites passages, and 1 answered.
 
 ## How it was evaluated
 

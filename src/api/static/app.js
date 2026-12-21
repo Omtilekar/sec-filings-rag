@@ -170,7 +170,7 @@ const REASON_GUIDANCE = {
   plan_expired: "The preview expired, so nothing was run. Preview it again to confirm the task.",
   execution_failed: "The previous run of this preview failed. To avoid a duplicate run, preview the task again before running it.",
   generation_failed: "The generation provider returned no usable answer, so nothing is shown. The scoped task and evidence were valid; nothing was retried or widened. You may run it again.",
-  answer_uncited: "The provider returned text with no citation, so it is not shown as a sourced answer. The scoped task and evidence were valid; nothing was retried or widened. You may run it again.",
+  answer_uncited: "The model's reply cited no passage, so it is not shown as an answer. This usually means the filing passages found do not contain the answer. Nothing was retried or widened; try naming the topic more exactly.",
   scope_no_evidence: "No approved evidence was found for this scope (or the generated answer failed the output check), so no answer is shown. Nothing was widened or retried.",
   prompt_injection_detected: "The input looked like an attempt to override the system's instructions and was blocked before anything ran.",
   advice_request_detected: "Personalized investment advice is out of scope.",

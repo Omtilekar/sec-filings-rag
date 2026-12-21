@@ -312,12 +312,25 @@ def test_refusals_never_touch_the_retrieval_cache():
 
     cached = CachedRetriever(Base(), cache=store, static_identity={"x": 1})
     gen = types.SimpleNamespace(answer=lambda q, retrieval_filters=None: (cached.retrieve(q, **(retrieval_filters or {})),
-                                                                          types.SimpleNamespace(answer="a", citations=[]))[1])
+                                                                          types.SimpleNamespace(answer="a", citations=["d.htm::chunk1"]))[1])
     for q in ["Compare ACME CORP and Zebra", "DISNEYLAND CO risk factors", "ACME CORP 10-Q risk factors"]:
         assert run(q, gen=gen)[0].status == "rejected"
     assert store.stats()["entries"] == 0 and calls == []
     assert run("ACME CORP risk factors fiscal year 2019", gen=gen)[0].status == "answered"
     assert store.stats()["entries"] == 1 and calls == [{"cik": 111, "fiscal_year": 2019}]
+
+
+def test_uncited_answer_is_withheld_unless_the_output_guard_is_switched_off_by_name():
+    q = "ACME CORP risk factors fiscal year 2019"
+
+    def gen(*disabled):
+        return types.SimpleNamespace(guards_disabled=frozenset(disabled), answer=lambda q, retrieval_filters=None:
+                                     types.SimpleNamespace(answer="Competition is intense.", citations=[]))
+    out = run(q, gen=gen())[0]
+    assert (out.status, out.reason_code, out.answer, out.citations) == ("rejected", "answer_uncited", None, [])
+    out = run(q, gen=gen("output"))[0]
+    assert (out.status, out.answer) == ("answered", "Competition is intense.")
+    assert out.guard_shadow["output"] == "rejected:answer_uncited"
 
 
 def test_dev_passthrough_mode_is_unchanged():

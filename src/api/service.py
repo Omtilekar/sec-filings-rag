@@ -66,7 +66,7 @@ ROUTE_STRUCTURED_XBRL = "structured_xbrl"
 # Task 4.B7a: a valid scope that matched no approved evidence (distinct from the pre-retrieval scope refusals).
 REASON_NO_EVIDENCE = "scope_no_evidence"
 REASON_GENERATION_FAILED = "generation_failed"          # B7n: provider called, no usable final answer (post-provider; additive)
-REASON_ANSWER_UNCITED = "answer_uncited"                # B7u4 workbench policy only: usable prose with zero citations is an abstention, never a sourced answer
+REASON_ANSWER_UNCITED = "answer_uncited"                # usable prose with zero citations is an abstention, never a sourced answer
 OUTPUT_POLICY_DEFAULT, OUTPUT_POLICY_WORKBENCH = "default", "workbench_v1"
 
 
@@ -302,31 +302,11 @@ def _handle_query(question, *, max_length, generator, gazetteer, registry, xbrl_
     else:
         result = generator.answer(question)
     guard_shadow.update(getattr(result, "guard_shadow", {}))
-    if result.answer == GENERATION_FAILURE_ABSTENTION_MESSAGE and not result.citations:
-        # B7n: the provider was called but returned no usable answer (empty / contentless / malformed): a post-provider failure,
-        # reported as its own reason - never `answered`, never `scope_no_evidence`.
-        return QueryOutcome(
-            status="rejected", answer=None, citations=[], route=None,
-            reason_code=REASON_GENERATION_FAILED, scope="generation_failed",
-        )
-    if result.answer == OUTPUT_GUARD_ABSTENTION_MESSAGE and not result.citations:
-        # B7e: the output guard rejected the generated text AFTER the provider was called (so provider calls == 1, not 0).
-        # Never an `answered` response carrying refusal text; the blocked text itself is never returned.
-        return QueryOutcome(
-            status="rejected", answer=None, citations=[], route=None,
-            reason_code=REASON_NO_EVIDENCE, scope="output_guard_rejected",
-        )
-    if result.answer in (NO_EVIDENCE_ABSTENTION_MESSAGE, CONTEXT_GUARD_ABSTENTION_MESSAGE) and not result.citations:
-        # B7a/B7c: no APPROVED evidence for the (sound) scope - the search matched nothing, or the retrieval-security /
-        # context guard removed every candidate. Deterministic rejection: no provider call happened, no widened retry.
-        return QueryOutcome(
-            status="rejected", answer=None, citations=[], route=None,
-            reason_code=REASON_NO_EVIDENCE, scope="no_evidence_for_scope",
-        )
-    return QueryOutcome(
-        status="answered", answer=result.answer, citations=list(result.citations),
-        route=ROUTE_DENSE, reason_code=None, scope=scope.label,
-    )
+    outcome = _dense_outcome(result, scope=scope.label, output_policy=OUTPUT_POLICY_WORKBENCH)
+    if outcome.reason_code == REASON_ANSWER_UNCITED and "output" in guards_disabled:
+        guard_shadow["output"] = f"rejected:{REASON_ANSWER_UNCITED}"
+        return _dense_outcome(result, scope=scope.label)
+    return outcome
 
 
 def workbench_outcome_kind(outcome: QueryOutcome) -> str:
@@ -337,8 +317,8 @@ def workbench_outcome_kind(outcome: QueryOutcome) -> str:
 
 
 def _dense_outcome(result, *, scope: str, output_policy: str = OUTPUT_POLICY_DEFAULT) -> QueryOutcome:
-    """Map the generator's abstentions to the documented rejections (shared by the legacy and confirmed paths). `output_policy="workbench_v1"` (opt-in only)
-    additionally refuses a final answer with no useful content (generation_failed) or no citation (abstained)."""
+    """Map the generator's abstentions to the documented rejections (shared by the legacy and confirmed paths). `output_policy="workbench_v1"` (the workbench
+    and the normal /query path) additionally refuses a final answer with no useful content (generation_failed) or no citation (abstained)."""
     if result.answer == GENERATION_FAILURE_ABSTENTION_MESSAGE and not result.citations:
         return QueryOutcome(status="rejected", answer=None, citations=[], route=None, reason_code=REASON_GENERATION_FAILED, scope="generation_failed")
     if result.answer == OUTPUT_GUARD_ABSTENTION_MESSAGE and not result.citations:
@@ -350,7 +330,7 @@ def _dense_outcome(result, *, scope: str, output_policy: str = OUTPUT_POLICY_DEF
         if kind == WORKBENCH_OUTCOME_GENERATION_FAILED:
             return QueryOutcome(status="rejected", answer=None, citations=[], route=None, reason_code=REASON_GENERATION_FAILED, scope="generation_failed")
         if kind == WORKBENCH_OUTCOME_ABSTAINED:
-            return QueryOutcome(status="rejected", answer=None, citations=[], route=None, reason_code=REASON_ANSWER_UNCITED, scope="workbench_uncited")
+            return QueryOutcome(status="rejected", answer=None, citations=[], route=None, reason_code=REASON_ANSWER_UNCITED, scope="answer_uncited")
     return QueryOutcome(status="answered", answer=result.answer, citations=list(result.citations), route=ROUTE_DENSE, reason_code=None, scope=scope)
 
 

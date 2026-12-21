@@ -35,6 +35,10 @@ scope changes):
 | 4. Validate numeric provenance for structured answers | Task 4.8's `check_xbrl_context()`, re-exported **unchanged** as `check_structured_numeric_output` — there is no separate generation step for the structured/XBRL route (Task 4.8 already established this), so the same provenance check already is the release gate. |
 | 5. Refuse unsupported financial advice | Reuses `src.router.rules.ADVICE_KEYWORDS` (Task 3.8/4.7's frozen list) against the generated answer text — no new keyword set. |
 
+> **Update, 2026-12-20.** A reply with no citation is no longer returned as `answered`. The check below still lets it
+> through, but `src/api/service.py` then rejects it as `answer_uncited` and withholds the text. An honest "the filing does
+> not say" and an unsourced claim get the same result, so they do not need to be told apart.
+
 ## Why no "missing_citation" reason code (resolved from existing precedent, not invented)
 
 The draft prompt flagged "whether every non-abstaining answer must

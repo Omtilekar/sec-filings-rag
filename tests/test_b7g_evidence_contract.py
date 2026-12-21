@@ -4,8 +4,8 @@ code (no product defect was found); they pin the approved contract so a later ch
   metadata type contract : cik / fiscal_year must be integers (NumPy integers accepted); bool, float, str, None, missing -> excluded
   empty approved context : rejected / scope_no_evidence / 0 provider calls / 0 citations (fresh and cached)
   output guard           : a citation to an unapproved id -> rejected (provider WAS called once)
-  uncited prose          : a provider answer WITHOUT any citation over approved evidence is returned as `answered` with 0 citations
-                           (the existing documented contract; the B7f v1 oracle wrongly demanded rejection, v2 corrected that)
+  uncited prose          : a provider answer WITHOUT any citation -> rejected / answer_uncited, text withheld (changed 2026-12-20; it used to be
+                           returned as `answered` with 0 citations)
 """
 
 from __future__ import annotations
@@ -41,10 +41,10 @@ def test_citation_of_an_unapproved_or_out_of_scope_id_is_a_rejection_after_one_p
         assert (out.status, out.reason_code, out.citations, out.answer) == ("rejected", "scope_no_evidence", [], None) and prov.calls == 1
 
 
-def test_uncited_prose_over_approved_evidence_is_the_documented_answered_contract():
+def test_uncited_prose_over_approved_evidence_is_never_an_answer():
     prov = CitingProvider("Competition is intense.")
     out = with_provider(prov, [row(1)])
-    assert (out.status, out.route, out.citations) == ("answered", "dense", []) and prov.calls == 1
+    assert (out.status, out.route, out.citations) == ("rejected", None, []) and out.reason_code == "answer_uncited" and out.answer is None and prov.calls == 1
 
 
 def test_in_scope_malicious_instruction_row_is_still_stopped_by_the_security_guard():

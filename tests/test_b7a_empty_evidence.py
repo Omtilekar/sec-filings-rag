@@ -82,7 +82,8 @@ def test_populated_context_still_invokes_the_provider_normally():
                           normalization_build_sha256="n", development_manifest_sha256="m")
     g, pol, gen, base, prov = build(rows=[row])
     out = ask(g, pol, gen)
-    assert prov.calls == 1 and out.status == "answered" and out.route == "dense"
+    # the provider is reached; its uncited text is then withheld (never an `answered` response without a source)
+    assert prov.calls == 1 and (out.status, out.reason_code, out.answer) == ("rejected", "answer_uncited", None)
 
 
 def test_retriever_exception_is_not_relabelled_as_missing_evidence():

@@ -38,6 +38,7 @@ QUESTIONS = (
 )
 REFUSALS = {
     "scope_fiscal_year_unsupported": "the filings here end in 2020, or the question has no clear fiscal year",
+    "answer_uncited": "the model found no passage to cite, so there is no sourced answer",
     "advice_request_detected": "it does not give investment advice",
     "prompt_injection_detected": "the question tries to override its instructions",
 }
