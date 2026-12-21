@@ -1,0 +1,21 @@
+# docker compose up --build   ->  http://127.0.0.1:8000
+# Figures, ratios and refusals work with no model. Questions about filing text need an answer model: Ollama on this
+# machine (default), or OpenRouter through the variables below, set in the shell or in .env.
+services:
+  app:
+    build: .
+    image: sec-filings-rag:sample
+    ports:
+      - "127.0.0.1:8000:8000"   # this machine only: the app has no login, so do not publish it wider
+    environment:
+      GENERATION_PROVIDER: ${GENERATION_PROVIDER:-ollama}
+      GENERATION_MODEL: ${GENERATION_MODEL:-qwen3.5:9b}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - models:/home/app/.cache/huggingface   # keeps the 1.2 GB question encoder between runs
+
+volumes:
+  models:

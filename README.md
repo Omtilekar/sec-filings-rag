@@ -10,6 +10,8 @@ Q: What were Quidel's total assets in fiscal 2023?
 Refused: the filings here end in 2020
 ```
 
+**Try it in a few minutes:** `docker compose up --build`, then open http://127.0.0.1:8000. It uses a [small sample](#try-the-sample) of real filings from 20 companies.
+
 Everything runs locally on one laptop (8 GB GPU, 32 GB RAM), including the language model. An optional cloud answer model (via OpenRouter) is about 2.5 times faster at about $0.0005 a question, with the same accuracy on the tests here ([comparison](docs/answer_models.md)).
 
 ## How it works
@@ -127,9 +129,28 @@ One idea failed, then worked. Letting a small cross-encoder (MiniLM) decide the 
 - A question naming one known and one unknown company may get a figure for the known one only. The answer states which company it is for.
 - It runs on one machine for one user. It has not been deployed or load-tested.
 
-## Run it
+## Try the sample
 
-The data and index (about 100 GB once built) are not in this repository. A fresh clone can run the tests straight away; the demo needs the data built first.
+The repository includes 8 MB of real data cut from the full build: XBRL figures for 20 companies (2016-2020), and 23 filings from 19 of them (4,410 passages with their embeddings). Apple has figures only.
+
+```bash
+docker compose up --build        # web page at http://127.0.0.1:8000
+```
+
+| Works with | Example |
+|---|---|
+| No model at all | "What were Apple's total assets in fiscal 2019?", "What was Costco's inventory turnover in fiscal 2020?", and refusals |
+| An answer model | "How many warehouses did Costco operate at the end of fiscal 2020?" |
+
+For the second kind, run [Ollama](https://ollama.com) with `qwen3.5:9b` on the same machine, or set `GENERATION_PROVIDER=openrouter`, `GENERATION_MODEL` and `OPENROUTER_API_KEY` in `.env`. The first such question also downloads the 1.2 GB question encoder.
+
+Without Docker, after installing the requirements below: `python scripts/demo.py --sample` (add `--serve` for the web page).
+
+The sample ranks passages by keyword so that it needs no GPU, and it refuses companies outside the 20. **The results above come from the full data, not from the sample.** The companies and years are listed in [`scripts/sample_data.py`](scripts/sample_data.py).
+
+## Run the full version
+
+The full data and index (about 100 GB once built) are not in this repository. A fresh clone can run the tests straight away; the full demo needs the data built first.
 
 ```bash
 python -m pip install -r requirements-gpu.txt     # or requirements-cpu.txt
@@ -170,6 +191,8 @@ Set `SEC_USER_AGENT` in `.env` first (the SEC asks for a name and email). Each s
 | `src/generation/` | answer models (Ollama, OpenRouter) and citation checks |
 | `src/security/`, `src/guards/` | input, retrieved-text and output checks |
 | `src/ingest/`, `src/normalize/`, `src/chunk/`, `src/index/` | building the data |
+| `sample/`, `scripts/sample_data.py` | the small sample dataset and the script that cuts and builds it |
+| `.github/workflows/ci.yml` | tests, Docker build and a check of the running container on every push |
 | `scripts/run_guard_ablation.py` | end-to-end evaluation and the guard on/off experiment |
 | `eval_datasets/` | development, handwritten and new question sets |
 | `docs/` | result details and design notes |

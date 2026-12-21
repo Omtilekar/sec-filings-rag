@@ -2,8 +2,10 @@
 
     python scripts/demo.py            # 6 questions it answers, 3 it should refuse
     python scripts/demo.py --serve    # web page at http://127.0.0.1:8000
+    python scripts/demo.py --sample   # same, on the small sample dataset in this repository (add --serve for the web page)
 
 Needs the local data, the index and Ollama with qwen3.5:9b. These settings win over .env for this process only.
+With --sample, figures, ratios and refusals need no model at all; questions about filing text need Ollama or OpenRouter.
 """
 from __future__ import annotations
 
@@ -20,6 +22,9 @@ SETTINGS = {
     "EMBEDDING_DEVICE": "cpu",  # on an 8 GB GPU the answer model needs this room
     "GUARDS_DISABLED": "scope.multi_value,scope.company_ambiguous,scope.company_required",
 }
+# The sample knows 20 companies, so a question about any other must be refused rather than searched for in the wrong filings.
+# Keyword ranking keeps it usable without a GPU. Real environment variables win over these (Docker sets the answer model that way).
+SAMPLE_SETTINGS = {**SETTINGS, "FILTERED_RANKING": "bm25_clean", "GUARDS_DISABLED": "scope.multi_value,scope.company_ambiguous"}
 QUESTIONS = (
     "What were Apple's total assets in fiscal 2019?",
     "What was Costco's inventory turnover in fiscal 2020?",
@@ -42,32 +47,47 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--serve", action="store_true", help="start the local web page instead")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--sample", action="store_true", help="use the small sample dataset (built on first use)")
+    parser.add_argument("--container", action="store_true", help="Docker image only, with --serve")
     args = parser.parse_args()
-    os.environ.update(SETTINGS)
     sys.path.insert(0, str(ROOT))
+    if args.sample:
+        from scripts.sample_data import build, is_built
+        os.environ.update({k: v for k, v in SAMPLE_SETTINGS.items() if not os.environ.get(k)}, SAMPLE_DATA="true")
+        if not is_built():
+            print("Building the sample dataset...")
+            build()
+    else:
+        os.environ.update(SETTINGS, SAMPLE_DATA="false")
     if args.serve:
         from src.api.local_server import main as serve
-        return serve(["--port", str(args.port)])
+        return serve(["--port", str(args.port), *(["--container"] if args.container else [])])
 
     from scripts.run_guard_ablation import COVERAGE_INVENTORY
     from src.api.dependencies import build_production_dependencies
     from src.api.scope import load_coverage_pairs
     from src.api.service import handle_query
     from src.config import load_settings
+    from src.generation.provider import GenerationError
 
     settings = load_settings()
     print("Loading the index and models...")
     deps = build_production_dependencies(settings)
     try:
-        deps.scope_policy.coverage_pairs = load_coverage_pairs(
-            COVERAGE_INVENTORY, index_identity_hash=deps.dense_runtime.get("dense_index_identity_hash"))
+        if deps.scope_policy.coverage_pairs is None:
+            deps.scope_policy.coverage_pairs = load_coverage_pairs(
+                COVERAGE_INVENTORY, index_identity_hash=deps.dense_runtime.get("dense_index_identity_hash"))
         for question in QUESTIONS:
             start = time.perf_counter()
-            out = handle_query(question, max_length=settings.input_guard_max_length, generator=deps.generator,
-                               gazetteer=deps.gazetteer, registry=deps.registry, xbrl_index=deps.xbrl_index,
-                               scope_policy=deps.scope_policy, concept_resolver=deps.concept_resolver,
-                               ratio_calculator=deps.ratio_calculator)
             print(f"\nQ: {question}")
+            try:
+                out = handle_query(question, max_length=settings.input_guard_max_length, generator=deps.generator,
+                                   gazetteer=deps.gazetteer, registry=deps.registry, xbrl_index=deps.xbrl_index,
+                                   scope_policy=deps.scope_policy, concept_resolver=deps.concept_resolver,
+                                   ratio_calculator=deps.ratio_calculator)
+            except GenerationError as exc:
+                print(f"No answer model: {exc}")
+                continue
             if out.status == "answered":
                 print(f"A: {out.answer}\n   Source: {', '.join(out.citations)}")
             else:

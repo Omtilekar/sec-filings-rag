@@ -1,0 +1,12 @@
+# Only what the image needs
+*
+!requirements.txt
+!requirements-cpu.txt
+!configs
+!results
+!sample
+!scripts
+!src
+sample/built
+**/__pycache__
+**/*.pyc

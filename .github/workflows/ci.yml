@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Create the virtual environment that dev.py doctor expects
+        run: python -m venv .venv && echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - run: pip install -r requirements-cpu.txt
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: python scripts/dev.py test --portable
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --detach --wait --wait-timeout 120
+      - run: python3 scripts/smoke_server.py
+      - if: failure()
+        run: docker compose logs

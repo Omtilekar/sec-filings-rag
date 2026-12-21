@@ -41,7 +41,8 @@ from .provider import GenerationError, GenerationRequest, ProviderResponse
 
 log = get_logger(__name__)
 
-OLLAMA_BASE_URL = "http://localhost:11434"
+# OLLAMA_BASE_URL lets a container reach Ollama on the host machine (see docker-compose.yml).
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "").strip().rstrip("/") or "http://localhost:11434"
 CHAT_ENDPOINT = f"{OLLAMA_BASE_URL}/api/chat"
 # Matches src.eval.llm_judge.DEFAULT_REQUEST_TIMEOUT_SECONDS - local
 # generation on shared GPU/CPU hardware can be slow, especially on a
@@ -53,7 +54,7 @@ REQUEST_TIMEOUT_S = 120
 class OllamaProvider:
     """GenerationProvider implementation for a local Ollama server.
     Never reads or requires an API key - the only network target is
-    localhost. Raises GenerationError (never hangs silently) if
+    OLLAMA_BASE_URL (localhost by default). Raises GenerationError (never hangs silently) if
     `ollama serve` is not reachable."""
 
     def __init__(self, model: str, prompt_cache: PromptCacheConfig = DISABLED,

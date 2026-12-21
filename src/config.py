@@ -115,6 +115,8 @@ class Settings:
     # Device for the production question encoder; None = `device`. "cpu" frees about 2.3 GB of GPU memory for the local answer model.
     embedding_device: str | None = None
     resolver: str = "legacy"
+    # Small sample dataset (scripts/sample_data.py): data and index come from sample/built/, and STORAGE_ROOT is ignored.
+    sample_data: bool = False
 
 
 def parse_guards_disabled(value: str) -> frozenset[str]:
@@ -172,6 +174,9 @@ def load_settings() -> Settings:
 
     storage_root_raw = os.getenv("STORAGE_ROOT", "").strip()
     storage_root = Path(storage_root_raw) if storage_root_raw else (_REPO_ROOT / "data")
+    sample_data = _parse_bool("SAMPLE_DATA", os.getenv("SAMPLE_DATA", ""), default=False)
+    if sample_data:
+        storage_root = _REPO_ROOT / "sample" / "built"
     storage_root = storage_root.expanduser().resolve()
 
     embedding_model = os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5").strip()
@@ -271,6 +276,7 @@ def load_settings() -> Settings:
         ratio_calculator=_parse_bool("RATIO_CALCULATOR", os.getenv("RATIO_CALCULATOR", ""), default=False),
         embedding_device=_require_choice("EMBEDDING_DEVICE", os.getenv("EMBEDDING_DEVICE", "").strip().lower() or device, _VALID_DEVICES),
         resolver=_require_choice("RESOLVER", os.getenv("RESOLVER", "legacy").strip().lower(), {"legacy", "v2"}),
+        sample_data=sample_data,
     )
 
 

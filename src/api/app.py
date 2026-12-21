@@ -151,7 +151,7 @@ def create_app(*, dependencies=None, settings=None, request_id_factory=None, que
             from .scope import load_coverage_pairs
             state["deps"] = build_production_dependencies(settings)
             policy = getattr(state["deps"], "scope_policy", None)
-            if policy is not None and policy.filtering_supported:
+            if policy is not None and policy.filtering_supported and policy.coverage_pairs is None:  # the sample brings its own
                 runtime = state["deps"].dense_runtime or {}
                 identity = runtime["dense_index_identity_hash"] if "dense_index_identity_hash" in runtime else None
                 policy.coverage_pairs = load_coverage_pairs(INVENTORY_PATH, index_identity_hash=identity)
