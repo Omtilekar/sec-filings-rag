@@ -1,4 +1,4 @@
-"""P1-10 - fixed-formula ratios over reported XBRL figures (opt-in: RATIO_CALCULATOR=true).
+"""P1-10 - fixed-formula ratios, and single figures as reported, from XBRL (opt-in: RATIO_CALCULATOR=true).
 
 Every input comes from ONE 10-K: that filing's own current-year figures and, where a formula needs them, the prior-year
 columns printed in the same filing. Nothing is estimated. `compute` returns None (the caller keeps its normal behavior) when
@@ -15,9 +15,11 @@ import re
 from dataclasses import dataclass
 from typing import Callable
 
-from src.eval.truth_contract import SUPPORTED_FISCAL_YEAR_MAX, SUPPORTED_FISCAL_YEAR_MIN, SUPPORTED_FORM, TAXONOMY_PREFIX
+from src.eval.truth_contract import SUPPORTED_FISCAL_YEAR_MAX, SUPPORTED_FORM, TAXONOMY_PREFIX
 from src.router.understanding import mask_company_names
 
+# The evaluation set starts in 2016; the data itself starts a year earlier, and a figure read from one filing needs no more than that filing.
+FIRST_FISCAL_YEAR = 2015
 # First reported tag wins. Order: the broadest total first.
 REVENUE = ("Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet",
            "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueGoodsNet")
@@ -26,10 +28,11 @@ RECEIVABLES = ("AccountsReceivableNetCurrent", "ReceivablesNetCurrent")
 PAYABLES = ("AccountsPayableCurrent", "AccountsPayableTradeCurrent")
 PRETAX = ("IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
           "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments")
-INSTANT_TAGS = frozenset({"Assets", "AssetsCurrent", "LiabilitiesCurrent", "StockholdersEquity", "InventoryNet", *RECEIVABLES, *PAYABLES})
+DIVIDENDS = ("PaymentsOfDividends", "PaymentsOfDividendsCommonStock")
+INSTANT_TAGS = frozenset({"Assets", "AssetsCurrent", "Liabilities", "LiabilitiesCurrent", "CashAndCashEquivalentsAtCarryingValue", "StockholdersEquity", "InventoryNet", *RECEIVABLES, *PAYABLES})
 DURATION_TAGS = frozenset({"GrossProfit", "OperatingIncomeLoss", "NetIncomeLoss", "IncomeTaxExpenseBenefit", "CostOfServices",
                            "ResearchAndDevelopmentExpense", "NetCashProvidedByUsedInOperatingActivities",
-                           "PaymentsToAcquirePropertyPlantAndEquipment", *REVENUE, *COST, *PRETAX})
+                           "PaymentsToAcquirePropertyPlantAndEquipment", *DIVIDENDS, *REVENUE, *COST, *PRETAX})
 
 
 class _Unavailable(Exception):
@@ -97,7 +100,7 @@ class Ratio:
     name: str
     pattern: str
     formula: str
-    unit: str  # percent | times | days | USD
+    unit: str  # percent | times | days | USD | reported
     compute: Callable[[_Filing], float]
 
 
@@ -145,6 +148,34 @@ RATIOS: tuple[Ratio, ...] = (
           lambda f: _growth(f, "net income", "NetIncomeLoss")),
 )
 
+def _figure(name: str, pattern: str, tags) -> Ratio:
+    return Ratio(name, pattern, "as reported", "reported", lambda f: f.get(name, tags))
+
+
+# Balances and full-year amounts take different verbs: "cash did X make" is not the cash balance.
+BALANCES: tuple[Ratio, ...] = (
+    _figure("total assets", r"total\s+assets", "Assets"),
+    _figure("total liabilities", r"total\s+liabilities", "Liabilities"),
+    _figure("current assets", r"(?:total\s+)?current\s+assets", "AssetsCurrent"),
+    _figure("current liabilities", r"(?:total\s+)?current\s+liabilities", "LiabilitiesCurrent"),
+    _figure("stockholders' equity", r"(?:total\s+)?(?:stock|share)holders?\s+equity", "StockholdersEquity"),
+    _figure("inventory", r"(?:total\s+)?inventor(?:y|ies)", "InventoryNet"),
+    _figure("cash and cash equivalents", r"cash(?:\s+and\s+(?:cash\s+)?equivalents)?", "CashAndCashEquivalentsAtCarryingValue"),
+)
+FLOWS: tuple[Ratio, ...] = (
+    Ratio("revenue", _SALES, "as reported", "reported", lambda f: f.revenue()),
+    Ratio("cost of sales", r"cost\s+of\s+(?:goods\s+sold|products\s+sold|sales|revenues?)", "as reported", "reported", lambda f: f.cost()),
+    _figure("gross profit", r"gross\s+profit", "GrossProfit"),
+    _figure("operating income", r"operating\s+(?:income|profit|loss)|income\s+from\s+operations", "OperatingIncomeLoss"),
+    _figure("net income", r"net\s+(?:income|earnings|profit|loss)", "NetIncomeLoss"),
+    _figure("research and development expense", r"(?:r&d|research\s+and\s+development)(?:\s+(?:expenses?|spending|costs?))?", "ResearchAndDevelopmentExpense"),
+    _figure("income tax expense", r"income\s+tax(?:es)?\s+expense", "IncomeTaxExpenseBenefit"),
+    # "How large a dividend" means the total; a bare "dividend" may mean the amount per share.
+    _figure("total dividends paid", r"(?:total\s+|cash\s+)*dividends|(?<=how large a )dividend|(?<=how big a )dividend", DIVIDENDS),
+)
+_BALANCE_VERBS = frozenset("hold held report reported".split())
+_FLOW_VERBS = frozenset("make made earn earned generate generated report reported spend spent pay paid large".split())
+
 _NEUTRAL = frozenset(("what was is were are the a an of for in at on s its it did does do have had how much many high low big by to from "
                       "fiscal year years fy ended ending end full annual report 10 k form filing according per based company inc corp "
                       "calculate compute work out give me tell show find please can could you value ratio rate level percent percentage "
@@ -153,9 +184,22 @@ _NEUTRAL = frozenset(("what was is were are the a an of for in at on s its it di
 
 def requested_ratio(question: str, *, company_names, fiscal_year: int) -> Ratio | None:
     """The one ratio a question asks for, or None if it asks for anything this module would not honor."""
+    return _requested(question, RATIOS, frozenset(), company_names=company_names, fiscal_year=fiscal_year)
+
+
+def requested_figure(question: str, *, company_names, fiscal_year: int) -> Ratio | None:
+    """The one whole-company figure a question asks for, under the same strict rule as `requested_ratio`."""
+    figure = _requested(question, BALANCES + FLOWS, _BALANCE_VERBS | _FLOW_VERBS, company_names=company_names, fiscal_year=fiscal_year)
+    if figure is None:
+        return None
+    verbs = _BALANCE_VERBS if figure in BALANCES else _FLOW_VERBS
+    return _requested(question, (figure,), verbs, company_names=company_names, fiscal_year=fiscal_year)
+
+
+def _requested(question: str, choices: tuple[Ratio, ...], extra_words: frozenset[str], *, company_names, fiscal_year: int) -> Ratio | None:
     text = mask_company_names(question.casefold().replace("’", "'").replace("s' ", "s ").replace("%", " percent "), company_names)
     found = []
-    for ratio in RATIOS:
+    for ratio in choices:
         match = re.search(rf"(?<![\w&])(?:{ratio.pattern})s?(?![\w&])", text)
         if match:
             found.append((match.end() - match.start(), ratio, match))
@@ -163,10 +207,10 @@ def requested_ratio(question: str, *, company_names, fiscal_year: int) -> Ratio 
         return None
     _, ratio, match = max(found, key=lambda item: item[0])  # "working capital ratio" also contains "working capital"
     rest = text[:match.start()] + " " + text[match.end():]
-    if any(re.search(rf"(?<![\w&])(?:{r.pattern})(?![\w&])", rest) for r in RATIOS):
-        return None  # two ratios
+    if any(re.search(rf"(?<![\w&])(?:{r.pattern})(?![\w&])", rest) for r in choices):
+        return None  # two of them
     years = {str(fiscal_year), f"fy{fiscal_year}", f"fy{fiscal_year % 100:02d}"}
-    if not all(word in _NEUTRAL or word in years for word in re.findall(r"[^\W_]+", rest)):
+    if not all(word in _NEUTRAL or word in extra_words or word in years for word in re.findall(r"[^\W_]+", rest)):
         return None
     return ratio
 
@@ -182,6 +226,11 @@ class RatioResult:
     inputs: dict[str, float]
 
     def text(self) -> str:
+        if self.ratio.unit == "reported":
+            value = f"-${-self.value:,.0f} (a loss)" if self.value < 0 and self.ratio.name in ("net income", "operating income") else \
+                f"{'-' if self.value < 0 else ''}${abs(self.value):,.0f}"
+            return f"{self.company}'s {self.ratio.name} for fiscal year {self.fiscal_year} (ended {self.period[:4]}-{self.period[4:6]}) was {value}, as reported in its 10-K."
+
         def money(v: float) -> str:
             return f"{'-' if v < 0 else ''}${abs(v) / 1e6:,.1f} million" if abs(v) >= 1e6 else f"{'-' if v < 0 else ''}${abs(v):,.0f}"
         shown = {"percent": f"{self.value:.1f}%", "times": f"{self.value:.2f}", "days": f"{self.value:.1f} days", "USD": money(self.value)}[self.ratio.unit]
@@ -197,7 +246,7 @@ class RatioCalculator:
         self._con = con
 
     def compute(self, ratio: Ratio, *, cik: int, fiscal_year: int) -> RatioResult | None:
-        if not SUPPORTED_FISCAL_YEAR_MIN <= fiscal_year <= SUPPORTED_FISCAL_YEAR_MAX:
+        if not FIRST_FISCAL_YEAR <= fiscal_year <= SUPPORTED_FISCAL_YEAR_MAX:
             return None
         cur = self._con.cursor()
         try:
@@ -231,4 +280,4 @@ class RatioCalculator:
         return RatioResult(ratio, result, company, fiscal_year, period, adsh, filing.used)
 
 
-__all__ = ["RATIOS", "Ratio", "RatioCalculator", "RatioResult", "requested_ratio"]
+__all__ = ["BALANCES", "FLOWS", "RATIOS", "Ratio", "RatioCalculator", "RatioResult", "requested_figure", "requested_ratio"]

@@ -27,6 +27,9 @@ venv/
 logs/
 tmp/
 
+# Local engine binaries, model weights and virtual environments
+/tools/
+
 # Editors and OS
 .vscode/
 .idea/

@@ -30,17 +30,18 @@ _DERIVED_METRIC = re.compile(
     r"|\b(?:growth\s+rate|percentage\s+change|percent\s+change|%\s+change)\b"
     r"|\byear[- ]over[- ]year\s+(?:growth|change|increase|decrease)\b"
     r"|\bdays\s+(?:payable|sales|inventory)\s+outstanding\b|\bcash\s+conversion\s+cycle\b")
+_REPORTED_RATIO = re.compile(r"\bratios?\s+of\s+earnings\s+to\s+(?:combined\s+)?fixed\s+charges\b")  # filings print this one themselves
 _VALUE_ASK = re.compile(r"^\W*(?:what|how\s+(?:much|high|low|big)|give|tell\s+me|provide|state|show|list|report|find)\b")
 _NARRATIVE_FRAME = re.compile(
     r"\b(?:describe[sd]?|discuss(?:es|ed)?|explain(?:s|ed)?|say|says|said|comment(?:s|ed)?|characteri[sz]e[sd]?|drove|driv(?:e|ers?|ing)|"
-    r"why|target(?:s|ed)?|goal|covenants?|requirements?|require[sd]?|limits?|polic(?:y|ies)|minimum|maximum|threshold|disclos(?:e|es|ed))\b")
+    r"why|target(?:s|ed)?|goal|covenants?|requirements?|require[sd]?|limits?|polic(?:y|ies)|minimum|maximum|threshold|(?:under)?capitali[sz]ed|disclos(?:e|es|ed))\b")
 
 
 def calculation_request(question: str) -> bool:
     """True when the question asks this service to compute a derived value (see module docstring)."""
     if not isinstance(question, str):
         return False
-    low = question.casefold()
+    low = _REPORTED_RATIO.sub(" ", question.casefold())
     if _COMPUTE_VERB.search(low) or _ARITHMETIC.search(low) and not _NARRATIVE_FRAME.search(low):
         return True
     return bool(_DERIVED_METRIC.search(low) and _VALUE_ASK.search(low) and not _NARRATIVE_FRAME.search(low))

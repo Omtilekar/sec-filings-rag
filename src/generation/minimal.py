@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 
 from src.guards.context import check_dense_context, format_evidence_block
 from src.guards.output import check_dense_output
+from src.retrieval.passage_context import unit_note
 from src.security import RetrievalSecurityGuard
 
 from src.logging_utils import get_logger, log_event
@@ -89,6 +90,11 @@ SYSTEM_PROMPT = (
     "If the supplied context does not contain enough information to answer, say so "
     "directly in one or two sentences and do not invent an answer or a citation."
 )
+
+
+def _with_unit_note(text: str, citations: list, retrieved: list) -> str:
+    note = unit_note(text, [r for r in retrieved if r.chunk_id in set(citations)])
+    return f"{text}\n\n{note}" if note else text
 
 
 def build_user_prompt(question: str, context: str, *, cache_friendly: bool) -> tuple[str, int]:
@@ -286,7 +292,7 @@ class MinimalGenerator:
                 cached_text, cached_citations = cached
                 if not enforce("output", not check_dense_output(cached_text, cached_citations,
                                       supplied_chunk_ids={r.chunk_id for r in retrieved}).allowed):
-                    return GenerationResult(cached_text, cached_citations, guard_shadow=shadow), None, retrieval_ms
+                    return GenerationResult(_with_unit_note(cached_text, cached_citations, retrieved), cached_citations, guard_shadow=shadow), None, retrieval_ms
 
         user_prompt, prefix_len = build_user_prompt(
             question, context, cache_friendly=self._cache_friendly_prompt,
@@ -325,7 +331,7 @@ class MinimalGenerator:
             result = GenerationResult(answer=OUTPUT_GUARD_ABSTENTION_MESSAGE, citations=[], guard_shadow=shadow)
             return result, provider_response, retrieval_ms
 
-        result = GenerationResult(answer=text, citations=citations, guard_shadow=shadow)
+        result = GenerationResult(answer=_with_unit_note(text, citations, retrieved), citations=citations, guard_shadow=shadow)
         if self.semantic_cache is not None and cache_scope is not None:
             self.semantic_cache.store(cache_scope, question, cache_vector, text, citations)
         return result, provider_response, retrieval_ms

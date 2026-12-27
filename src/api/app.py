@@ -46,6 +46,7 @@ from .request_boundary import PLAN_HEADER, SESSION_PATH, BoundaryConfig, Request
 from .schemas import ExecuteResponse, HealthResponse, PrepareResponse, QueryRequest, QueryResponse, StatusResponse, WorkbenchExecuteResponse
 from .service import OUTPUT_POLICY_DEFAULT, OUTPUT_POLICY_WORKBENCH, execute_authorized, handle_query, workbench_outcome_kind
 from .workbench_catalogue import LazyWorkbenchCatalogue, WorkbenchCatalogue
+from .insights import compare_xbrl, dashboard_overview, evidence_detail, evaluation_dashboard, coverage_dashboard, verify_claims
 
 log = get_logger(__name__)
 
@@ -195,6 +196,33 @@ def create_app(*, dependencies=None, settings=None, request_id_factory=None, que
             prompt_cache=prompt_cache,
             semantic_prompt_cache=semantic_prompt_cache,
         )
+
+    # Read-only showcase/workbench APIs are intentionally excluded from the
+    # public OpenAPI contract. They expose aggregate diagnostics and never
+    # widen query scope or start a provider call.
+    @app.get("/dashboard/overview", include_in_schema=False)
+    async def dashboard_overview_endpoint() -> JSONResponse:
+        return JSONResponse(content=dashboard_overview(state.get("deps")))
+
+    @app.get("/dashboard/evaluation", include_in_schema=False)
+    async def dashboard_evaluation_endpoint() -> JSONResponse:
+        return JSONResponse(content=evaluation_dashboard())
+
+    @app.get("/dashboard/coverage", include_in_schema=False)
+    async def dashboard_coverage_endpoint() -> JSONResponse:
+        return JSONResponse(content=coverage_dashboard(state.get("deps")))
+
+    @app.get("/evidence", include_in_schema=False)
+    async def evidence_endpoint(citation: str = "") -> JSONResponse:
+        return JSONResponse(content=evidence_detail(citation))
+
+    @app.post("/verify/claims", include_in_schema=False)
+    async def verify_claims_endpoint(request: Request) -> JSONResponse:
+        return JSONResponse(content=verify_claims(await read_json(request)))
+
+    @app.post("/dashboard/compare", include_in_schema=False)
+    async def compare_xbrl_endpoint(request: Request) -> JSONResponse:
+        return JSONResponse(content=compare_xbrl(await read_json(request), state.get("deps")))
 
     @app.post("/query", response_model=QueryResponse)
     async def query(request: QueryRequest) -> QueryResponse:

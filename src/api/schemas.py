@@ -85,7 +85,10 @@ class StatusResponse(BaseModel):
     initialized dependency state and frozen config identity strings."""
     ready: bool
     dependencies: dict[str, bool]
-    config: dict[str, str | int | None]
+    # Runtime diagnostics include measured floats such as the embedding
+    # startup self-distance; keep the status contract faithful to the
+    # snapshot instead of coercing or dropping those values.
+    config: dict[str, str | int | float | bool | None]
     retrieval_cache: dict[str, bool | int | float | str] | None = None
     retrieval_security: RetrievalSecurityStatusResponse | None = None
     prompt_cache: dict[str, bool | int | float | str | None] | None = None

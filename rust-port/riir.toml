@@ -1,0 +1,9 @@
+# The Rust port currently has a deterministic guard probe, not a full query
+# replacement. Keep the parity contract narrow until retrieval and generation
+# have real Rust implementations.
+
+[diff]
+old = "python python_guard_probe.py"
+new = ".\\target\\debug\\guard-probe.exe"
+inputs = ["fixtures/guard_cases.jsonl"]
+serial = true

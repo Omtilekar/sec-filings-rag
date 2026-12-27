@@ -4,7 +4,7 @@
     python scripts/demo.py --serve    # web page at http://127.0.0.1:8000
     python scripts/demo.py --sample   # same, on the small sample dataset in this repository (add --serve for the web page)
 
-Needs the local data, the index and Ollama with qwen3.5:9b. These settings win over .env for this process only.
+Needs the local data, the index and Ollama with bonsai-2:4b. These settings win over .env for this process only.
 With --sample, figures, ratios and refusals need no model at all; questions about filing text need Ollama or OpenRouter.
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SETTINGS = {
     "RESOLVER": "v2", "FILTERED_RANKING": "rerank_full", "GENERATION_PROVIDER": "ollama",
-    "GENERATION_MODEL": "qwen3.5:9b", "OLLAMA_THINK": "false", "RATIO_CALCULATOR": "true",
+    "GENERATION_MODEL": "bonsai-2:4b", "OLLAMA_THINK": "false", "RATIO_CALCULATOR": "true",
     "EMBEDDING_DEVICE": "cpu",  # on an 8 GB GPU the answer model needs this room
     "GUARDS_DISABLED": "scope.multi_value,scope.company_ambiguous,scope.company_required",
 }

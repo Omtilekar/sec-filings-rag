@@ -1,0 +1,29 @@
+[package]
+name = "sec-filings-rag-rust-port"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Incremental Rust parity port for the SEC filings RAG service"
+
+[dependencies]
+axum = "0.8"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
+unicode-normalization = "0.1"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[[bin]]
+name = "sec-filings-rag-rust"
+path = "src/main.rs"
+
+[[bin]]
+name = "guard-probe"
+path = "src/bin/guard_probe.rs"
+
+[[bin]]
+name = "guard-bench"
+path = "src/bin/guard_bench.rs"

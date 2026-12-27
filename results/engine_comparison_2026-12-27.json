@@ -1,0 +1,56 @@
+{
+  "benchmark": "inference engine comparison using engine-native formats",
+  "date": "2026-12-27",
+  "hardware": "NVIDIA GeForce RTX 5060 Laptop GPU, 8 GB graphics memory",
+  "comparison_model": "Qwen3.5 4B",
+  "prompt": "In one short sentence, define a 10-K filing.",
+  "generation": { "temperature": 0, "max_output_tokens": 64, "thinking": "disabled", "concurrency": 4 },
+  "native_format_comparison": [
+    {
+      "engine": "Ollama",
+      "format": "GGUF Q4_K_M",
+      "model_source": "qwen3.5:4b-q4_K_M",
+      "single_user": { "runs": 3, "generated_tokens": 40, "median_tokens_per_second": 79.29, "warm_wall_seconds": 0.55 },
+      "four_concurrent": { "requests": 4, "generated_tokens_total": 160, "aggregate_tokens_per_second": 69.65, "batch_wall_seconds": 2.297 },
+      "decision": "Selected for the RAG app because it is already integrated and has strong single-user throughput."
+    },
+    {
+      "engine": "llama.cpp direct",
+      "format": "GGUF Q4_K_M",
+      "model_source": "same Qwen3.5 GGUF weights used by the local Ollama model",
+      "single_user": { "runs": 3, "generated_tokens": 40, "median_tokens_per_second": 77.23, "warm_wall_seconds": 0.53 },
+      "four_concurrent": { "requests": 4, "generated_tokens_total": 160, "aggregate_tokens_per_second": 169.64, "batch_wall_seconds": 0.943 },
+      "decision": "Best measured four-request throughput; not selected as the app default because the RAG service is already wired to Ollama."
+    },
+    {
+      "engine": "ExLlamaV3",
+      "format": "EXL3 4.00bpw",
+      "model_source": "UnstableLlama/Qwen3.5-4B-exl3-4.00bpw",
+      "single_user": { "runs": 1, "generated_tokens": 38, "tokens_per_second": 41.20, "prompt_tokens": 32 },
+      "four_concurrent": { "requests": 4, "generated_tokens_total": 168, "aggregate_tokens_per_second": 28.20, "batch_wall_seconds": 5.96 },
+      "decision": "Measured successfully with the native EXL3 checkpoint; slower than the GGUF runners on this laptop."
+    },
+    {
+      "engine": "vLLM",
+      "format": "AWQ W4A16",
+      "model_source": "sanskar003/Qwen3.5-4B-AWQ",
+      "status": "installed_but_not_viable_on_this_gpu",
+      "runtime": "vLLM 0.36.0 on WSL Ubuntu 24.04, CUDA available",
+      "startup_attempts": [
+        "max_model_len=2048, max_num_seqs=4",
+        "max_model_len=1024, max_num_seqs=4, enforce_eager",
+        "max_model_len=1024, max_num_seqs=1, enforce_eager"
+      ],
+      "failure": "The AWQ weights load, but vLLM engine initialization fails while sizing the KV cache on the 8 GB GPU; no throughput is reported.",
+      "decision": "Installed and tested, but not selected because this laptop cannot keep the vLLM engine running with Qwen3.5 4B AWQ."
+    }
+  ],
+  "selection_rule": "Use the same Qwen3.5 4B family with each engine's supported native format, compare warm single-user and four-request aggregate throughput, then factor in integration cost for the RAG app.",
+  "bonsai_baseline": {
+    "engine": "Ollama",
+    "model": "bonsai-2:4b",
+    "single_user_median_tokens_per_second": 154.82,
+    "four_concurrent_aggregate_tokens_per_second": 85.46,
+    "note": "Retained as the earlier model-selection baseline; it is not the apples-to-apples native-format engine comparison."
+  }
+}

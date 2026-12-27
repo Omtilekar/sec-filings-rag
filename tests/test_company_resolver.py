@@ -9,7 +9,7 @@ import pytest
 
 from scripts.run_guard_ablation import run_questions, summarize
 from src.api.dependencies import build_production_gazetteer
-from src.api.scope import ScopePolicy, load_coverage_pairs
+from src.api.scope import Coverage, ScopePolicy, load_coverage_pairs
 from src.api.service import _try_structured_xbrl_route
 from src.config import ConfigError, load_settings
 from src.router.company_resolver import CompanyResolver, normalize_name
@@ -359,3 +359,236 @@ def test_handwritten_real_metadata():
             misses.append((q["question_id"], u.resolved_ciks, u.fiscal_years))
     print(f"CIKs {companies}/16; FYs {years}/15; misses {misses}")
     assert companies == 16 and years == 15, misses
+
+
+# --- names, dates and years that a blind test showed being misread ---
+
+def _add(con, *rows):
+    for cik, name, year in rows:
+        con.execute("INSERT INTO submissions VALUES (?, ?, '10-K', ?, ?, ?)", [cik, name, year, f"{year}1231", f"{year + 1}0215"])
+
+
+@pytest.fixture
+def busy(con):
+    """Registrants whose first word is an ordinary word."""
+    _add(con, (30, "EUROPEAN WAX CENTER, INC.", 2019), (31, "SENIOR HOUSING TRUST", 2019), (32, "ACT II GLOBAL ACQUISITION CORP.", 2019),
+         (33, "AUGUSTA GOLD CORP.", 2019), (34, "LEARNING TREE INTERNATIONAL, INC.", 2019), (35, "VIEW, INC.", 2019), (36, "TECH DATA CORP", 2019))
+    return con
+
+
+@pytest.mark.parametrize("question,cik", [
+    ("What European Union rule did Starbucks expect in its 2019 10-K?", 9),
+    ("When do Apple's Senior Notes mature, according to its 2019 10-K?", 5),
+    ("When do Delta's Senior Notes mature, according to its 2019 10-K?", 3),
+    ("How much did Starbucks get from the CARES Act Relief Fund in 2019?", 9),
+    ("Which exchange did Delta Apparel move to in August 2019?", 4),
+])
+def test_capitalised_words_beside_a_named_company_are_not_companies(busy, question, cik):
+    u = extractor(busy).extract(question)
+    assert u.resolved_ciks == (cik,) and not u.ambiguities
+
+
+@pytest.mark.parametrize("question", [
+    "How much cash did Sylvan Learning Systems generate in 2019?",
+    "How many shares did View Tech issue in 2019?",
+    "When do Unheardof's Senior Notes mature in its 2019 10-K?",
+])
+def test_part_of_an_unknown_name_is_not_a_company(busy, question):
+    assert extractor(busy).extract(question).resolved_ciks == ()
+
+
+def test_a_second_company_is_still_a_second_company(busy):
+    ex = extractor(busy)
+    assert ex.extract("Did Starbucks or Delta make more money in 2019?").resolved_ciks == (9, 3)
+    assert ex.extract("Did Delta make more than Starbucks in 2019?").resolved_ciks == (3, 9)
+    assert ex.extract("Did Delta buy coffee from Starbucks in 2019?").resolved_ciks == (3, 9)
+
+
+def test_the_owner_of_a_name_who_filed_for_that_year_wins(con):
+    _add(con, (40, "CRANE CO", 2019), (41, "CRANE CO", 2023), (42, "AMC ENTERTAINMENT INC", 2012), (43, "AMC ENTERTAINMENT HOLDINGS, INC.", 2019),
+         (44, "REALMARK INVESTORS PARTNERSHIP II", 2019), (45, "REALMARK INVESTORS PARTNERSHIP V", 2019))
+    ex = extractor(con)
+    policy = ScopePolicy(ex, filtering_supported=True)
+    assert ex.extract("What did Crane sell in 2019?").has_ambiguity("ambiguous_company_name")
+    policy.coverage_pairs = frozenset({(40, 2019), (42, 2012), (43, 2019), (2, 2019), (4, 2019)})
+    assert ex.extract("What did Crane sell in 2019?").resolved_ciks == (40,)
+    assert ex.extract("What did AMC Entertainment sell in 2019?").resolved_ciks == (43,)
+    assert ex.extract("What did AMC Entertainment sell in 2012?").resolved_ciks == (42,)
+    # Never a merely similar name: Ford Credit and Delta Apparel filed, Ford and Delta Air Lines did not.
+    assert ex.extract("What did Ford Motor sell in 2019?").resolved_ciks == (1,)
+    assert ex.extract("What did Delta sell in 2019?").resolved_ciks == (3,)
+    assert ex.extract("What fee did Realmark Investors V pay in 2019?").resolved_ciks == (45,)
+
+
+def test_us_is_united_states(con):
+    _add(con, (46, "UNITED STATES STEEL CORP", 2019))
+    for name in ("U.S. Steel", "US Steel", "United States Steel"):
+        assert extractor(con).extract(f"What was {name}'s revenue in 2019?").resolved_ciks == (46,), name
+
+
+def test_month_and_year(con):
+    ex = extractor(con)
+    assert ex.extract("Which company did Starbucks buy in February 2019?").fiscal_years == (2019,)
+    assert ex.extract("Which company did Starbucks buy in November 2018?").fiscal_years == (2019,)      # its year ends in September
+    assert ex.extract("Which company did Apple buy in February 2001?").fiscal_years == (2001,)          # before any known filing date
+    # One month's figure is not the year's, and a date after the last filing has no filing.
+    decision = ScopePolicy(ex, filtering_supported=True).decide("What was Apple's revenue in February 2019?")
+    assert decision.reason_code == "scope_fiscal_year_unsupported"
+    assert not ex.extract("Which company did Apple buy in March 2021?").fiscal_years
+
+
+def test_other_years_in_a_question_about_a_named_report(con):
+    ex = extractor(con)
+    u = ex.extract("What rate do Apple's 2025 Notes pay, according to its 2019 10-K?")
+    assert u.fiscal_years == (2019,) and u.unqualified_years == (2025,)
+    assert ex.extract("In 2019, what did Apple sell?").fiscal_years == (2019,)
+    policy = ScopePolicy(ex, filtering_supported=True, guards_disabled=frozenset({"scope.multi_value", "scope.company_ambiguous"}))  # as in the demo
+    assert policy.decide("What rate do Apple's 2025 Notes pay, according to its 2019 10-K?").filters == {"cik": 5, "fiscal_year": 2019}
+    assert policy.decide("In which quarter are Apple's sales lowest, according to its 2019 10-K?").filters == {"cik": 5, "fiscal_year": 2019}
+    asked = policy.decide("What was Apple's revenue in the third quarter, according to its 2019 10-K?")
+    assert asked.reason_code == "scope_fiscal_year_unsupported"
+
+
+def test_a_company_name_inside_a_word_is_no_disagreement(con):
+    _add(con, (47, "ONE", 2019), (48, "TWO", 2019))
+    policy = ScopePolicy(extractor(con), filtering_supported=True)
+    for question, refused in (("How much money did Apple raise from its two banks in 2019?", False), ("How much did ONE pay Apple in 2019?", True)):
+        out = _try_structured_xbrl_route(question, gazetteer=build_production_gazetteer(con), registry=REGISTRY, xbrl_index=None,
+                                         understanding=NS(**{**vars(policy.understanding(question)), "resolved_ciks": (5,)}), company_resolver=policy.company_resolver)
+        assert (out is not None) == refused, question
+
+
+# --- names taken from the filings themselves (src/router/filer_names.tsv) ---
+
+def _named(con, *filer_names, coverage=()):
+    ex = QueryUnderstandingExtractor(build_production_gazetteer(con), REGISTRY, company_resolver=CompanyResolver(con, filer_names))
+    ScopePolicy(ex, filtering_supported=True).coverage_pairs = frozenset(coverage)
+    return ex
+
+
+def test_names_from_filing_text_are_recognised(con):
+    ex = _named(con, (90, "Mapleton Learning Systems, Inc."), (91, "Ostrander Holdings Inc."), (92, "USA Lantern Interactive Corp."))
+    assert ex.extract("How much cash did Mapleton Learning Systems hold in 2000?").resolved_ciks == (90,)
+    assert ex.extract("How many shares did Ostrander issue in 2000?").resolved_ciks == (91,)
+    assert ex.extract("Who bought USA Lantern's hardware in 2000?").resolved_ciks == (92,)
+    assert ex.extract("How much cash did Mapleton hold in 2000?").resolved_ciks == ()  # one word of a longer name is not enough
+
+
+def test_names_from_filing_text_never_take_over_a_known_filer(con):
+    names = ((93, "Delta Corp."), (94, "Apple Inc."), (95, "Apple Hospitality Partners, L.P."))
+    ex = _named(con, *names, coverage={(3, 2019), (5, 2019), (93, 1998), (94, 1998), (94, 2019)})
+    assert ex.extract("What did Delta sell in 2019?").resolved_ciks == (3,)
+    assert ex.extract("What did Delta sell in 1998?").resolved_ciks == (3,)
+    assert ex.extract("What did Apple sell in 2019?").resolved_ciks == (5,)
+    assert ex.extract("What did Apple sell in 1998?").resolved_ciks == (94,)  # same full name, and only this one filed that year
+    assert ex.extract("What did Apple sell?").resolved_ciks == (5,)
+
+
+def test_shortened_names_from_filing_text_stay_weak(con):
+    ex = _named(con, (96, "Real Estate Income Partners III, L.P."), (97, "Real Estate Growth Fund"))
+    assert ex.extract("What Real Estate did Starbucks lease in 2019?").resolved_ciks == (9,)
+    assert ex.extract("what real estate did starbucks lease in 2019?").resolved_ciks == (9,)
+
+
+def test_the_name_file_is_clean():
+    from src.router.company_resolver import load_filer_names
+    names = load_filer_names()
+    assert len(names) > 9000 and len(set(names)) == len(names)
+    assert all(name.strip() == name and 3 <= len(name) <= 90 for _, name in names)
+
+
+def test_a_count_held_in_the_month_of_filing_is_in_that_filing(con):
+    ex = extractor(con)  # Starbucks: year ended 2018-09-30, filed 2018-11-15
+    assert ex.extract("How many stores did Starbucks still own in November 2018?").fiscal_years == (2018,)
+    assert ex.extract("Which company did Starbucks buy in November 2018?").fiscal_years == (2019,)
+
+
+GENERIC = tuple((1000 + i, f"Filler{i}x {word}") for i in range(20) for word in ("International", "Bancorp", "Systems", "Software"))
+
+
+def test_one_distinctive_word_is_enough_when_no_other_filer_uses_it(con):
+    ex = _named(con, *GENERIC, (90, "Mapletonics International, Inc."), (91, "Ostrander International, Inc."), (92, "Ostrander Mills Corp."))
+    assert ex.extract("How does Mapletonics count its lamps, according to its 1999 10-K?").resolved_ciks == (90,)
+    assert ex.extract("What does Ostrander International sell?").resolved_ciks == (91,)
+    assert ex.extract("What does Ostrander sell?").resolved_ciks == ()  # two filers use the word
+    assert ex.extract("What does Bancorp sell?").resolved_ciks == ()
+
+
+@pytest.mark.parametrize("question", [
+    "Who runs Cardio Lantern Device Corp., according to its 2009 10-K?",   # not Lantern Device Technologies
+    "What did Data Systems & Lanternware grant in 1998?",
+    "What were Lanternware*Act's Notes in 1999?",
+])
+def test_pieces_of_a_longer_unknown_name(con, question):
+    ex = _named(con, *GENERIC, (90, "Lantern Device Technologies, Inc."), (91, "Lanternware Systems, Inc."))
+    assert ex.extract(question).resolved_ciks == ()
+
+
+def test_a_possessive_is_no_typo(con):
+    assert _named(con, (90, "Tarcos Corp."), (91, "Atarco Incorporated")).extract("What did Atarco's plants cost in 1996?").resolved_ciks == (91,)
+
+
+@pytest.mark.parametrize("question,ciks", [
+    ("How much did Apple pay for Starbucks, according to its 2019 10-K?", (5,)),
+    ("How much did Apple pay for Starbucks, according to Starbucks' 2019 10-K?", (9,)),
+    ("Did Apple or Starbucks sell more, according to its 2019 10-K?", (5, 9)),
+    ("How much did Apple pay for Starbucks in 2019?", (5, 9)),
+    ("What European Union rule did Starbucks expect in its 2019 10-K?", (9,)),
+])
+def test_the_company_whose_report_is_named(con, question, ciks):
+    assert _named(con, (90, "European Lantern Company")).extract(question).resolved_ciks == ciks
+
+
+def test_an_exchange_is_not_a_second_company(con):
+    ex = _named(con, (90, "Nasdaq, Inc."))
+    assert ex.extract("What price must Apple's stock keep to stay on the Nasdaq National Market in 2019?").resolved_ciks == (5,)
+    assert ex.extract("What did Nasdaq earn in 2019?").resolved_ciks == (90,)
+
+
+def test_a_joint_report_is_read_from_any_copy(con):
+    ex = _named(con, (90, "Tarn Mills Inc."), (91, "Tarn Mills Inc."))
+    coverage = Coverage({(90, 1996), (91, 1996), (90, 1997), (91, 1997), (91, 1998)})
+    coverage.passages = {(90, 1996): 88, (91, 1996): 88, (90, 1997): 50, (91, 1997): 70, (91, 1998): 60}
+    ex.company_resolver.coverage = coverage
+    assert ex.extract("What did Tarn Mills sell in 1996?").resolved_ciks == (91,)
+    assert ex.extract("What did Tarn Mills sell in 1997?").resolved_ciks == ()  # two different reports: ask
+
+
+def test_a_city_is_not_a_company(con):
+    con.execute("INSERT INTO facts VALUES (90, 'Revenues', 99999)")
+    ex = _named(con, (90, "Lantern City Gas Company"), (91, "Lantern City Water Company"))
+    assert ex.extract("How much space does the company lease in Lantern City?").resolved_ciks == ()
+
+
+def test_rule_numbers_and_dates_before_the_corpus_are_no_report_year(con):
+    ex = extractor(con)
+    assert ex.extract("When did Starbucks adopt ASU 2018-15?").fiscal_years == ()
+    assert ex.extract("With whom did Starbucks sign the contract dated January 8, 1988?").fiscal_years == ()
+    assert ex.extract("What did Starbucks buy in fiscal 1988?").fiscal_years == (1988,)
+
+
+@pytest.mark.parametrize("question,years,expected", [
+    ("What did Starbucks pay in fiscal 2010?", {2011, 2012}, 2011),
+    ("Which plant did Starbucks close in January 2010?", {2009, 2011}, 2009),   # told in the report filed that spring
+    ("What did Starbucks pay in fiscal 2010?", {2009, 2013}, None),
+    ("What did Starbucks pay, according to its fiscal 2010 10-K?", {2011}, None),  # that report itself is missing
+])
+def test_the_nearest_report(con, question, years, expected):
+    policy = ScopePolicy(extractor(con), filtering_supported=True, coverage_pairs=frozenset((9, y) for y in years))
+    assert policy.nearest_report(question, 9, 2010) == expected
+
+
+@pytest.mark.parametrize("question", [
+    "When do Apple's 10-1/4% Notes mature, according to its 2019 10-K?",
+    "How much favorable prior year development did Apple record in 2019?",
+    "What did Apple sell before March 18, 2019?",
+])
+def test_not_a_period(con, question):
+    policy = ScopePolicy(extractor(con), filtering_supported=True)
+    assert policy.precheck(question) is None and policy.decide(question).filters == {"cik": 5, "fiscal_year": 2019}
+
+
+def test_the_successor_filed_that_year(con):
+    ex = _named(con, (90, "Mapletech, Inc."), (91, "Mapletech Holdings, Inc."), (92, "Mapletech Lamps Corp."), coverage={(90, 1996), (91, 1999), (92, 1999)})
+    assert ex.extract("What did Mapletech buy in 1999?").resolved_ciks == (91,)
+    assert ex.extract("What did Mapletech buy in 1996?").resolved_ciks == (90,)

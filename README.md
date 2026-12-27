@@ -40,18 +40,29 @@ flowchart LR
 
 ## Results
 
-**New-question test** ([30 questions](eval_datasets/fresh_heldout_30_v1.jsonl)). Companies were drawn at random from those not used in earlier question sets, and the answers were fixed before the system ran.
+**Blind test** ([170 questions](eval_datasets/blind_questions_v3.jsonl), [every answer](results/blind_test_v3.jsonl)). The 105 companies were drawn at random from those not used in earlier question sets. Code, questions, answers and grading rules were fixed before the system's only run.
 
-| | Result |
-|---|---|
-| Answerable questions answered correctly | **17 of 22 (77%)** |
-| Wrong or incomplete answers | 2 of 22 |
-| Wrongly refused | 3 of 22 |
-| Questions it should not answer: made-up answers | **0 of 8** |
+| | Latest test | [First test](results/blind_test_v2.jsonl) |
+|---|---|---|
+| Answerable questions answered correctly | **102 of 136 (75%)** | 87 of 123 (71%) |
+| – facts from filing text | 70 of 104 (67%) | 66 of 91 (73%) |
+| – reported figures | 20 of 20 | 12 of 20 |
+| – ratios | 12 of 12 | 9 of 12 |
+| Refused, or said it could not tell, although the answer exists | 29 of 136 | 29 of 123 |
+| Wrong answers | 5 of 136 | 7 of 123 |
+| Questions it should not answer: made-up answers | 1 of 34 | 0 of 34 |
 
-It is a small test, and the questions were written and graded with an AI assistant, so treat 77% as an estimate.
+- **The two tests are not directly comparable.** The first drew only companies the XBRL data names. The latest draws from all filings, and most of its companies are older ones that data does not name; [their names are read from the filings](docs/filer_names.md) where possible. On facts from text, companies with an XBRL name scored 24 of 34 and the others 46 of 70.
+- **What improved:** figures and ratios. Facts from filing text did not measurably improve.
+- **It misses more often than it misleads:** 29 of the 34 failures gave no answer. In 16 cases it refused before searching, mostly over a company or year it did not match; in nearly all the others the search did not find the right passage.
+- **The made-up answer:** asked what America Online paid for Time Warner "according to its fiscal 1997 10-K", it gave a price from later filings instead of saying that filing cannot mention it.
+- **Range:** with this many questions, the true rate is plausibly between 67% and 82%.
+- **Limits:** the questions were written and graded with an AI assistant. They ask about specific facts, so passages without one were skipped. Expected figures come from the same XBRL data the system uses, and figure questions are only possible for recent filings.
+- **Changed since, not counted in the score:** the failures were then used to improve the system. On a rerun, 25 of the 34 missed questions were answered correctly, the made-up answer was gone, and no question that was right before was answered wrongly. The questions are no longer new to the system, so this is not an accuracy figure; that needs another fresh test.
 
-**Development set (200 questions, used for tuning, so not an accuracy claim):** all 100 answerable questions correct; of 100 it should not answer, 97 refused, 2 declined by the model in a reply that still cites passages, and 1 answered.
+An earlier, smaller test ([30 questions](eval_datasets/fresh_heldout_30_v1.jsonl)) gave 17 of 22 correct and no made-up answers on the other 8.
+
+**Development set (200 questions, used for tuning, so not an accuracy claim):** all 100 answerable questions correct; of 100 it should not answer, 97 refused, 2 declined by the model in a reply that still cites passages, and 1 answered. Since the blind-test fixes, 3 of those refusals have changed: two questions now get an answer, because they name a company whose name two registrants share and only one of them filed for the year asked about (the set expects the system to ask which one is meant), and one is declined.
 
 ## How it was evaluated
 
@@ -63,7 +74,7 @@ Each part was tested separately, so a wrong answer can be traced to the step tha
 | Search | Does the right passage reach the model? | Share of questions where it is among the 10 passages supplied | 69 of 70 new questions; see the table below |
 | Exact figures | Is the number the reported one? | Exact match with the XBRL value | 50 of 50 |
 | Exact figures | Does it invent figures that do not exist? | 139 questions with no valid answer | 0 answered |
-| Final answer | Is the answer right? | Compared with a reference answer from the filing | 17 of 22 new questions |
+| Final answer | Is the answer right? | Compared with a reference answer from the filing | 102 of 136 blind-test questions |
 | Refusals | Does it decline when it should, and only then? | Good questions blocked and bad questions answered, counted for each guard rule | see Results |
 
 **Search scores, before and after a stronger ranking model.** The company and year are given, and the test is whether the labelled passage is found and how high it is ranked.
@@ -106,6 +117,8 @@ Where the evidence is mostly text (48 questions), a right passage is in the top 
 - Compared with ratios stated in companies' own reports, 224 of about 230 like-for-like values agree (97%). A further 31 were set aside after reading them, because the text described something else. Most of these were tax rates, gross margins and working capital.
 - All 8 FinanceBench answers that use the same formulas and years match. This checks the arithmetic, not question reading: FinanceBench's longer wording is not recognised yet.
 
+The same route answers plain figure questions ("What was Nike's net income in fiscal 2018?") with the reported amount.
+
 [Details and limits](docs/ratio_calculator.md).
 
 ## The main lesson: measure your guardrails
@@ -124,7 +137,7 @@ One idea failed, then worked. Letting a small cross-encoder (MiniLM) decide the 
 ## Known limits
 
 - Filings end in 2020. Quarterly reports and comparisons between companies are not supported.
-- Ratios cover 18 formulas, one company and one fiscal year (2016–2020), in plain wording. Fiscal years ending January to March, such as Walmart's, are not covered.
+- Ratios cover 18 formulas, and plain figures 15 items, for one company and one fiscal year (2015–2020), in plain wording. Fiscal years ending January to March, such as Walmart's, are not covered.
 - Some short names are refused as ambiguous (for example "Reed's"), and phrases such as "per month" can be misread as a request for part of a year.
 - If a company is not recognised, the search covers every filing. That takes about 35 seconds instead of roughly 10 to 25, and is less accurate.
 - A question naming one known and one unknown company may get a figure for the known one only. The answer states which company it is for.
@@ -143,11 +156,22 @@ docker compose up --build        # web page at http://127.0.0.1:8000
 | No model at all | "What were Apple's total assets in fiscal 2019?", "What was Costco's inventory turnover in fiscal 2020?", and refusals |
 | An answer model | "How many warehouses did Costco operate at the end of fiscal 2020?" |
 
-For the second kind, run [Ollama](https://ollama.com) with `qwen3.5:9b` on the same machine, or set `GENERATION_PROVIDER=openrouter`, `GENERATION_MODEL` and `OPENROUTER_API_KEY` in `.env`. The first such question also downloads the 1.2 GB question encoder.
+For the second kind, run [Ollama](https://ollama.com) with `bonsai-2:4b` on the same machine, or set `GENERATION_PROVIDER=openrouter`, `GENERATION_MODEL` and `OPENROUTER_API_KEY` in `.env`. The first such question also downloads the 1.2 GB question encoder.
 
 Without Docker, after installing the requirements below: `python scripts/demo.py --sample` (add `--serve` for the web page).
 
 The sample ranks passages by keyword so that it needs no GPU, and it refuses companies outside the 20. **The results above come from the full data, not from the sample.** The companies and years are listed in [`scripts/sample_data.py`](scripts/sample_data.py).
+
+## Workbench views
+
+The web app also includes an evidence-and-evaluation workbench:
+
+- Answer cards expose each citation and let you inspect its provenance shape; claim verification checks citation structure mechanically and never claims entailment.
+- The evaluation lab compares the committed model and engine benchmark artifacts without making paid model calls.
+- The SEC-native workflow compares exact `(CIK, fiscal year, concept)` XBRL tuples and leaves missing facts missing; it does not interpolate values.
+- Coverage, freshness, cost and security panels show the indexed artifact identity, runtime telemetry and configured pricing. Local Ollama cost is reported as excluding electricity and hardware depreciation.
+
+The full SEC comparison requires the read-only `data/xbrl.duckdb` used by the full deployment. The sample container still renders the workflow and reports when an exact tuple is unavailable.
 
 ## Run the full version
 
@@ -159,7 +183,7 @@ python -m pip install -r requirements.txt -r requirements-dev.txt
 python scripts/dev.py test --portable            # tests that need no data or GPU
 ```
 
-With the data built and [Ollama](https://ollama.com) running `qwen3.5:9b`:
+With the data built and [Ollama](https://ollama.com) running `bonsai-2:4b`:
 
 ```bash
 python scripts/demo.py           # 9 example questions in the terminal

@@ -56,7 +56,7 @@ _FILING_RES = (
     re.compile(rf"\b({_YEAR})\s+(?:filings?|annual\s+report|form\s+10-k|10-k)\b"),
 )
 _BARE_YEAR_RE = re.compile(
-    rf"(?<![\d$,.\-/])({_YEAR})(?![\d,]|\.\d|%|\s*(?:million|billion|thousand|shares|percent))")
+    rf"(?<![\d$,.\-/])({_YEAR})(?!\d|,\d|\.\d|%|\s*(?:million|billion|thousand|shares|percent))")
 _CIK_NUM_RE = re.compile(r"\bcik\s*(?:no\.?|number|#|:)?\s*0*(\d{1,10})\b")
 _ITEM_RE = re.compile(r"\bitem\s+(\d{1,2}[a-c]?)\b")
 _ANY_FORM_RE = re.compile(r"\b(?:form\s+)?(\d{1,2}-[a-z]{1,2}\w*)\b", re.IGNORECASE)

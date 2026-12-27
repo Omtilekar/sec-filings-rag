@@ -5,7 +5,7 @@ import duckdb
 import pytest
 
 from src.api import service
-from src.sql.ratio_calculator import RATIOS, RatioCalculator, requested_ratio
+from src.sql.ratio_calculator import RATIOS, RatioCalculator, requested_figure, requested_ratio
 
 BY_NAME = {r.name: r for r in RATIOS}
 FACTS = {  # tag: (quarters, 2018 value, 2017 value)
@@ -151,3 +151,35 @@ def test_route_answers_with_the_filing_as_source(monkeypatch):
 ])
 def test_route_steps_aside(monkeypatch, scope, kind):
     assert _route(monkeypatch, scope, kind) is None
+
+
+@pytest.mark.parametrize("question,name", [
+    ("What was Acme's net income in fiscal 2018?", "net income"), ("How big was Acme's net loss in 2018?", "net income"),
+    ("What were Acme's total sales in fiscal 2018?", "revenue"), ("How much did Acme spend on research and development in 2018?", "research and development expense"),
+    ("How much cash did Acme have at the end of 2018?", "cash and cash equivalents"), ("What was Acme's stockholders' equity at the end of 2018?", "stockholders' equity"),
+    ("What was Acme's cost of goods sold in fiscal 2018?", "cost of sales"),
+    # Anything the whole-company, full-year figure would not answer:
+    ("How much cash did Acme make in 2018?", None), ("What was Acme's net income per share in 2018?", None), ("What was Acme's cash flow in 2018?", None),
+    ("What was Acme's revenue from Europe in 2018?", None), ("What was Acme's adjusted net income in 2018?", None),
+    ("Why did Acme's revenue fall in 2018?", None), ("What were Acme's revenue and net income in 2018?", None), ("How much inventory did Acme write off in 2018?", None),
+])
+def test_requested_figure(question, name):
+    figure = requested_figure(question, company_names=["acme"], fiscal_year=2018)
+    assert (figure and figure.name) == name
+
+
+def test_figure_text_has_the_full_amount_and_marks_a_loss():
+    figure = requested_figure("What was Acme's net income in 2018?", company_names=["acme"], fiscal_year=2018)
+    profit = RatioCalculator(_con({"NetIncomeLoss": (4, 802265000.0, 1.0)})).compute(figure, cik=7, fiscal_year=2018)
+    loss = RatioCalculator(_con({"NetIncomeLoss": (4, -103270000.0, 1.0)})).compute(figure, cik=7, fiscal_year=2018)
+    assert "$802,265,000," in profit.text() and profit.adsh == "a1"
+    assert "-$103,270,000 (a loss)" in loss.text()
+
+
+@pytest.mark.parametrize("question,name", [
+    ("How large a dividend did Acme pay in fiscal 2018?", "total dividends paid"), ("How much did Acme pay in dividends in 2018?", "total dividends paid"),
+    ("What was Acme's dividend in 2018?", None), ("What dividends per share did Acme pay in 2018?", None), ("What quarterly dividend did Acme pay in 2018?", None),
+])
+def test_total_dividends_only_when_the_total_is_meant(question, name):
+    figure = requested_figure(question, company_names=["acme"], fiscal_year=2018)
+    assert (figure and figure.name) == name
