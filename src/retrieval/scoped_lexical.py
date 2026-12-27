@@ -19,6 +19,8 @@ from collections import defaultdict
 from typing import Callable, Iterable
 
 from src.retrieval.lexical import LEXICAL_VERSION, bm25_scores, rank_order
+from src.router.company_resolver import normalize_name
+from src.retrieval.passage_context import with_context
 from src.retrieval.query_scope import QUERY_CLEANUP_VERSION, company_name_variants, scope_cleaned_query
 
 RANKING_DENSE = "dense"
@@ -49,8 +51,8 @@ def load_registrant_names(xbrl_db_path) -> dict[int, tuple[str, ...]]:
     return {cik: tuple(sorted(v)) for cik, v in names.items()}
 
 
-def lazy_registrant_names(db_path_fn: Callable[[], object]) -> Callable[[int], tuple[str, ...]]:
-    """`names_for_cik` that loads the name table once, on first use (thread-safe), from `db_path_fn()`."""
+def lazy_registrant_names(db_path_fn: Callable[[], object], more_names: Callable[[], Iterable[tuple[int, str]]] = tuple) -> Callable[[int], tuple[str, ...]]:
+    """`names_for_cik` that loads the name table once, on first use (thread-safe), from `db_path_fn()`, plus the (cik, name) pairs of `more_names()`."""
     import threading
     lock, cache = threading.Lock(), {}
 
@@ -58,7 +60,10 @@ def lazy_registrant_names(db_path_fn: Callable[[], object]) -> Callable[[int], t
         if "names" not in cache:
             with lock:
                 if "names" not in cache:
-                    cache["names"] = load_registrant_names(db_path_fn())
+                    names = load_registrant_names(db_path_fn())
+                    for cik, name in more_names():
+                        names[cik] = (*names.get(cik, ()), name)
+                    cache["names"] = names
         return cache["names"].get(cik, ())
     return names_for_cik
 
@@ -107,8 +112,21 @@ class InFilterLexicalRetriever:
             elif self._rerank is not None:
                 self.last_ranking = RANKING_BM25_RERANK
                 ordered = self._with_reranked_half(clean, pool, ordered, k)
+        selected = ordered[:k]
+        if self.last_ranking == RANKING_RERANK_FULL and all(hasattr(r, "document_id") and hasattr(r, "ordinal") for r in pool):
+            selected = with_context(selected, pool)
+        asked = self._name_asked(question, cik)
+        if asked:
+            selected = [dataclasses.replace(r, company=f"{r.company} (also named {asked})") if normalize_name(getattr(r, "company", asked)) != normalize_name(asked)
+                        else r for r in selected]
         return [dataclasses.replace(r, rank=pos) if dataclasses.is_dataclass(r) else r
-                for pos, r in enumerate(ordered[:k], 1)]
+                for pos, r in enumerate(selected, 1)]
+
+    def _name_asked(self, question: str, cik: int) -> str | None:
+        """The filer's name as the question gives it, when the index knows the filer only by another one: without it the model says
+        that passages of "JRJR33, INC." are not about Cardio Vascular Medical Device Corp."""
+        words = f" {normalize_name(question)} "
+        return max((n for n in self._names_for_cik(cik) or () if (key := normalize_name(n)) and f" {key} " in words), key=len, default=None)
 
 
     def _with_reranked_half(self, query, dense, lexical, k):

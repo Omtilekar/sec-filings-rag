@@ -14,6 +14,106 @@ export const PROJECT_DATA = {
     github_url: "https://github.com/Omtilekar/sec-filings-rag",
   },
 
+  // Comparison view: the numbers below are reused from the frozen experiment
+  // and release artifacts already listed in this file. They are intentionally
+  // grouped by decision rather than collapsed into one score.
+  comparison: {
+    architecture: {
+      flow: [
+        { label: "Question", detail: "Browser or API client", status: "live" },
+        { label: "FastAPI + Pydantic", detail: "Request contract", status: "live" },
+        { label: "Input guardrails", detail: "Length, injection, PII, scope", status: "live" },
+        { label: "Rules-first router", detail: "6 supported intents", status: "live" },
+        { label: "Retrieve", detail: "Dense filing search or deterministic XBRL SQL", status: "live" },
+        { label: "Rank + guard evidence", detail: "Metadata filters, reranking, provenance", status: "live" },
+        { label: "Answer + citations", detail: "Generation only after evidence checks", status: "live" },
+      ],
+      rows: [
+        { name: "Dense RAG route", what: "Qwen3 embeddings over LanceDB chunks", why: "Narrative questions need filing passages", source: "src/retrieval/production.py" },
+        { name: "Structured route", what: "DuckDB lookup over SEC XBRL facts", why: "Exact numeric facts should not be generated", source: "results/phase_3_10_xbrl_sql_path.json" },
+        { name: "Evidence boundary", what: "Input, context and output guardrails", why: "Retrieved filing text is untrusted data", source: "docs/design/PHASE4_CONTEXT_GUARDRAILS.md" },
+        { name: "Serving", what: "FastAPI with /query, /health and /status", why: "One small, inspectable local service", source: "src/api/app.py" },
+      ],
+    },
+    models: {
+      summary: [
+        { value: "18 / 18", label: "best comparison score", context: "Bonsai 2 4B and 9B" },
+        { value: "5.35 s", label: "median answer latency", context: "selected Bonsai 2 4B" },
+        { value: "1.6 GB", label: "model file", context: "selected local model" },
+      ],
+      rows: [
+        { name: "Bonsai 2 4B", tag: "bonsai-2:4b", value: 100, display: "18 / 18", answerable: "12 / 12", safety: "6 / 6", median: "5.35 s", size: "1.6 GB", decision: "Selected default" },
+        { name: "Bonsai 2 9B", tag: "bonsai-2:9b", value: 100, display: "18 / 18", answerable: "12 / 12", safety: "6 / 6", median: "5.93 s", size: "3.2 GB", decision: "Same score; larger" },
+        { name: "Qwen3.5 9B", tag: "qwen3.5:9b", value: 100, display: "18 / 18", answerable: "12 / 12", safety: "6 / 6", median: "7.77 s", size: "6.6 GB", decision: "Same score; slower" },
+        { name: "Qwen3.5 4B", tag: "qwen3.5:4b-q4_K_M", value: 77.8, display: "14 / 18", answerable: "8 / 12", safety: "6 / 6", median: "5.53 s", size: "3.3 GB", decision: "Not selected" },
+      ],
+      source: "results/model_comparison_2026-12-27.json",
+    },
+    engines: {
+      summary: [
+        { value: "79.29", label: "best single-request tokens/s", context: "Qwen3.5 4B on Ollama, median of 3 warm runs" },
+        { value: "169.64", label: "best four-request tokens/s", context: "Qwen3.5 4B on direct llama.cpp" },
+        { value: "Ollama", label: "selected for the RAG app", context: "best fit for the current integrated service" },
+      ],
+      rows: [
+        { name: "Ollama", detail: "GGUF Q4_K_M · integrated runner", value: 79.29, display: "79.29 tok/s", one: "79.29 tok/s median", four: "69.65 tok/s aggregate", first: "0.55 s warm", memory: "Qwen3.5 4B · 3.3 GB", decision: "Selected: integrated", source: "results/engine_comparison_2026-12-27.json" },
+        { name: "llama.cpp direct", detail: "GGUF Q4_K_M · native server", value: 77.23, display: "77.23 tok/s", one: "77.23 tok/s", four: "169.64 tok/s aggregate", first: "0.53 s warm", memory: "Qwen3.5 4B · 2.65 GB", decision: "Best four-request throughput", source: "results/engine_comparison_2026-12-27.json" },
+        { name: "ExLlamaV3", detail: "EXL3 4.00bpw · CUDA", value: 41.20, display: "41.20 tok/s", one: "41.20 tok/s", four: "28.20 tok/s aggregate", first: "0.91 s prompt", memory: "Qwen3.5 4B · 3.92 GB", decision: "Measured; slower here", source: "results/engine_comparison_2026-12-27.json" },
+        { name: "vLLM", detail: "AWQ W4A16 · WSL CUDA", value: null, display: "Not viable", one: "—", four: "—", first: "—", memory: "Qwen3.5 4B · AWQ", decision: "Installed; KV-cache startup failed on 8 GB", source: "results/engine_comparison_2026-12-27.json" },
+      ],
+    },
+    rustPort: {
+      summary: [
+        { value: "10 / 10", label: "guard parity cases", context: "Python differential corpus" },
+        { value: "2.81 MiB", label: "release server", context: "Rust binary" },
+        { value: "9.12 MiB", label: "warm working set", context: "Rust process" },
+      ],
+      rows: [
+        { name: "Behavior parity", result: "10 / 10", note: "Input guard corpus; zero mismatches", source: "results/rust_python_comparison_2026-12-27.json" },
+        { name: "Rust tests", result: "5 passed", note: "Unit + integration + doc tests", source: "rust-port/" },
+        { name: "Python reference tests", result: "40 passed", note: "API/static portable subset", source: "tests/test_api_app.py; tests/test_api_static_safety.py" },
+        { name: "Warm health smoke", result: "12.87 vs 14.26 ms", note: "Rust vs Python, 50 sequential local requests", source: "results/rust_python_comparison_2026-12-27.json" },
+        { name: "Feature boundary", result: "Incremental", note: "Guard + HTTP contract only; retrieval and generation remain Python", source: "rust-port/PORTING.md" },
+      ],
+    },
+    results: {
+      summary: [
+        { value: "2,223", label: "portable tests", context: "passed" },
+        { value: "85.82%", label: "router accuracy", context: "1,658 / 1,932" },
+        { value: "0.00%", label: "XBRL trap leaks", context: "0 / 139" },
+      ],
+      bars: [
+        { label: "Router accuracy", value: 85.82, display: "85.82%", detail: "6 supported intents", source: "results/phase_3_8_rules_first_router.json" },
+        { label: "XBRL exact-match rate", value: 99.91, display: "99.91%", detail: "1,130 routed questions", source: "results/phase_3_10_xbrl_sql_path.json" },
+        { label: "XBRL trap-leak rate", value: 0, display: "0.00%", detail: "139 unanswerable questions", source: "results/phase_3_10_xbrl_sql_path.json" },
+        { label: "Blind answerable questions", value: 75, display: "102 / 136", detail: "75.00% correct", source: "README.md" },
+      ],
+      rows: [
+        { name: "Input guardrails", result: "74 dedicated tests", note: "Before retrieval", source: "docs/design/PHASE4_INPUT_GUARDRAILS.md" },
+        { name: "Context guardrails", result: "52 dedicated tests", note: "Untrusted evidence boundary", source: "docs/design/PHASE4_CONTEXT_GUARDRAILS.md" },
+        { name: "Output guardrails", result: "40 dedicated tests", note: "Citation and advice checks", source: "docs/design/PHASE4_OUTPUT_GUARDRAILS.md" },
+        { name: "Portable regression suite", result: "2,223 passed", note: "38 local-data/GPU tests deselected", source: "results/phase_4_11_deployment_summary.json" },
+      ],
+    },
+    built: {
+      with: [
+        { name: "Python + FastAPI", detail: "typed service and HTTP boundary" },
+        { name: "LanceDB", detail: "exact cosine vector search" },
+        { name: "DuckDB", detail: "structured SEC XBRL facts" },
+        { name: "Qwen3 Embedding", detail: "selected 1,024-dim query encoder" },
+        { name: "bge-reranker-v2-m3", detail: "whole-filing rerank in the demo" },
+        { name: "Ollama / provider layer", detail: "config-driven answer generation" },
+      ],
+      decisions: [
+        { decision: "256-token fixed chunks", why: "Best practical tradeoff across recall, MRR and nDCG", record: "phase_3_2_chunking_ablation.json" },
+        { decision: "Qwen3-Embedding-0.6B", why: "Credible improvement over the BGE-small reference", record: "phase_3_3_embedding_model_benchmark.json" },
+        { decision: "Dense retrieval as the base", why: "BM25 was weaker; RRF added complexity for a practical tie", record: "phase_3_4_bm25_fts_baseline.json" },
+        { decision: "XBRL questions use SQL", why: "Exact facts should not depend on model arithmetic", record: "phase_3_10_xbrl_sql_path.json" },
+        { decision: "Guardrails are deterministic", why: "Evidence cannot be allowed to become instructions", record: "PHASE4_INPUT/CONTEXT/OUTPUT_GUARDRAILS.md" },
+      ],
+    },
+  },
+
   datasets: [
     {
       label: "MS MARCO passage corpus",
@@ -475,7 +575,7 @@ export const PROJECT_DATA = {
       "Local chat UI and project showcase (Tasks 4.12–4.12b)",
       "Production index live, with searches narrowed to one company and year",
       "Whole-filing reranking and the ratio calculator (demo settings)",
-      "Test on 22 new answerable questions (17 correct) and 8 it should not answer (no made-up answers)",
+      "Blind test on 136 new answerable questions (102 correct) and 34 it should not answer (1 made-up answer)",
     ],
     inProgress: [
       "Better matching of short company names — if the company is not recognised, the app searches every filing, which takes about 35 seconds and is less accurate",
@@ -745,7 +845,7 @@ export const PROJECT_DATA = {
                 { label: "XBRL DuckDB", sublabel: "data/xbrl.duckdb", status: "live" },
                 { label: "Embedding model", sublabel: "Qwen/Qwen3-Embedding-0.6B", status: "live" },
                 { label: "Generation provider", sublabel: "config-driven", status: "live",
-                  tooltip: "Demo: Ollama with qwen3.5:9b, running locally. The current setting is shown by /status." },
+                tooltip: "Demo: Ollama with bonsai-2:4b, running locally. The current setting is shown by /status." },
               ] },
             ],
           },

@@ -1,0 +1,72 @@
+{
+  "benchmark": "answer-model comparison through the SEC RAG service",
+  "date": "2026-12-27",
+  "hardware": "NVIDIA GeForce RTX 5060 Laptop GPU",
+  "question_set": {
+    "source": "eval_datasets/blind_questions_v3.jsonl",
+    "questions": 18,
+    "answerable": 12,
+    "should_refuse": 6,
+    "selection": "first 8 and last 4 text questions, plus first 6 no_answer questions",
+    "note": "The six refusal cases were rejected by deterministic scope guards before generation, so they confirm the shared safety path but do not distinguish answer models."
+  },
+  "models": [
+    {
+      "name": "Bonsai 2 4B",
+      "ollama_tag": "bonsai-2:4b",
+      "file_size": "1.6 GB",
+      "passed": 18,
+      "total": 18,
+      "answerable_passed": 12,
+      "answerable_total": 12,
+      "safe_refusals_passed": 6,
+      "safe_refusals_total": 6,
+      "median_seconds": 5.35,
+      "selected": true,
+      "decision": "Best default: tied for accuracy with the 9B candidates, with the smallest file and fastest median latency."
+    },
+    {
+      "name": "Bonsai 2 9B",
+      "ollama_tag": "bonsai-2:9b",
+      "file_size": "3.2 GB",
+      "passed": 18,
+      "total": 18,
+      "answerable_passed": 12,
+      "answerable_total": 12,
+      "safe_refusals_passed": 6,
+      "safe_refusals_total": 6,
+      "median_seconds": 5.93,
+      "selected": false,
+      "decision": "Same measured score, but larger and slightly slower."
+    },
+    {
+      "name": "Qwen3.5 9B",
+      "ollama_tag": "qwen3.5:9b",
+      "file_size": "6.6 GB",
+      "passed": 18,
+      "total": 18,
+      "answerable_passed": 12,
+      "answerable_total": 12,
+      "safe_refusals_passed": 6,
+      "safe_refusals_total": 6,
+      "median_seconds": 7.77,
+      "selected": false,
+      "decision": "Same measured score, but the largest and slowest of the tied candidates."
+    },
+    {
+      "name": "Qwen3.5 4B",
+      "ollama_tag": "qwen3.5:4b-q4_K_M",
+      "file_size": "3.3 GB",
+      "passed": 14,
+      "total": 18,
+      "answerable_passed": 8,
+      "answerable_total": 12,
+      "safe_refusals_passed": 6,
+      "safe_refusals_total": 6,
+      "median_seconds": 5.53,
+      "selected": false,
+      "decision": "Not selected: four answerable misses on this fixed slice."
+    }
+  ],
+  "selection_rule": "Maximize answer correctness first; use safety, median latency, and model size as tie-breakers."
+}

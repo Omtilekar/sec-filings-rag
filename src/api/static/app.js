@@ -199,6 +199,91 @@ function acceptedTaskText(t) {
   return `Accepted task: ${t.company.name} (CIK ${t.company.cik}) \u00b7 ${t.form} \u00b7 ${period} \u00b7 ${task}`;
 }
 
+function renderMetricStrip(id, items) {
+  const target = $(id);
+  if (!target) return;
+  target.textContent = "";
+  (items || []).forEach((item) => {
+    const card = el("div", { className: "metric-item" });
+    card.appendChild(el("strong", { text: String(item.value ?? "—") }));
+    card.appendChild(el("span", { text: item.label || "" }));
+    target.appendChild(card);
+  });
+}
+
+function renderDashboardTable(target, headers, rows) {
+  target.textContent = "";
+  const table = el("table", { className: "dashboard-table" });
+  const head = el("thead");
+  const headRow = el("tr");
+  headers.forEach((header) => headRow.appendChild(el("th", { text: header })));
+  head.appendChild(headRow);
+  table.appendChild(head);
+  const body = el("tbody");
+  rows.forEach((row) => {
+    const tr = el("tr");
+    row.forEach((value) => tr.appendChild(el("td", { text: String(value ?? "—") })));
+    body.appendChild(tr);
+  });
+  table.appendChild(body);
+  target.appendChild(table);
+}
+
+function appendEvidenceCards(bubble, data) {
+  if (!Array.isArray(data.citations) || data.citations.length === 0) return;
+  const section = el("div", { className: "evidence-cards" });
+  section.appendChild(el("strong", { text: "Evidence used" }));
+  data.citations.forEach((citation) => {
+    const card = el("div", { className: "evidence-card" });
+    const head = el("div", { className: "evidence-card-head" });
+    head.appendChild(el("code", { text: citation }));
+    const button = el("button", { className: "chat-msg-copy", text: "Inspect", attrs: { type: "button" } });
+    const detail = el("p", { className: "evidence-card-detail", text: "Citation identity is present; inspect provenance details." });
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        const info = await fetchJSON(`/evidence?citation=${encodeURIComponent(citation)}`);
+        detail.textContent = `${info.kind || "evidence"} · ${info.document_id || info.citation || citation} · ${info.verification || ""}`;
+      } catch {
+        detail.textContent = "Evidence metadata is unavailable in this deployment.";
+      } finally { button.disabled = false; }
+    });
+    head.appendChild(button);
+    card.appendChild(head);
+    card.appendChild(detail);
+    section.appendChild(card);
+  });
+  bubble.appendChild(section);
+}
+
+function appendClaimVerification(bubble, data) {
+  if (!data.answer) return;
+  const box = el("div", { className: "claim-verification" });
+  const button = el("button", { className: "btn btn-secondary", text: "Verify claim citations", attrs: { type: "button" } });
+  const result = el("div", { className: "dashboard-result" });
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    result.textContent = "Checking citation structure…";
+    try {
+      const checked = await fetchJSON("/verify/claims", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer: data.answer, citations: data.citations || [] }) });
+      result.textContent = "";
+      result.appendChild(el("p", { className: "dashboard-note", text: `${checked.status} · mechanical citation check only` }));
+      (checked.claims || []).forEach((claim) => {
+        const row = el("div", { className: "claim-verification-row" });
+        row.appendChild(el("span", { text: claim.claim }));
+        row.appendChild(el("span", { className: "claim-verification-status", text: claim.status }));
+        result.appendChild(row);
+      });
+      result.appendChild(el("p", { className: "dashboard-note", text: checked.note || "" }));
+    } catch {
+      result.textContent = "The verifier is unavailable in this deployment.";
+    } finally { button.disabled = false; }
+  });
+  box.appendChild(button);
+  box.appendChild(result);
+  bubble.appendChild(box);
+}
+
 function initChat() {
   const form = $("#chat-form");
   if (!form) return;
@@ -298,6 +383,9 @@ function initChat() {
       }
       bubble.appendChild(list);
     }
+
+    appendEvidenceCards(bubble, data);
+    appendClaimVerification(bubble, data);
 
     const footer = el("div", { className: "chat-msg-footer" });
     const footerMeta = el("span", { text: `Client-observed latency: ${elapsedMs} ms${data.request_id ? ` · request_id: ${data.request_id}` : ""}${extra.executionId ? ` · Execution ID: ${extra.executionId}` : ""}` });
@@ -1017,6 +1105,220 @@ function renderRoadmapColumn(containerId, items) {
   }
 }
 
+/* --------------------------------------------------------- comparisons --- */
+
+function comparisonTable(headers, rows) {
+  const wrap = el("div", { className: "table-scroll" });
+  const table = el("table", { className: "comparison-table" });
+  const thead = el("thead");
+  const headRow = el("tr");
+  headers.forEach((header) => headRow.appendChild(el("th", { text: header })));
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+  const tbody = el("tbody");
+  rows.forEach((row) => {
+    const tr = el("tr");
+    row.forEach((cell) => {
+      const td = el("td");
+      if (cell && typeof cell === "object") {
+        if (cell.strong) td.appendChild(el("strong", { text: cell.text }));
+        else td.textContent = cell.text || "";
+        if (cell.sub) td.appendChild(el("span", { className: "comparison-cell-sub", text: cell.sub }));
+        if (cell.source) td.appendChild(el("span", { className: "comparison-source", text: cell.source }));
+      } else td.textContent = String(cell ?? "");
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+  return wrap;
+}
+
+function renderComparisonSummary(containerId, items) {
+  const container = document.getElementById(containerId);
+  if (!container || !Array.isArray(items)) return;
+  container.textContent = "";
+  items.forEach((item) => {
+    const card = el("div", { className: "comparison-summary-card" });
+    card.appendChild(el("strong", { text: item.value }));
+    card.appendChild(el("span", { text: item.label }));
+    if (item.context) card.appendChild(el("small", { text: item.context }));
+    container.appendChild(card);
+  });
+}
+
+function renderComparisonBars(containerId, rows, { valueKey = "value", displayKey = null, winner = null } = {}) {
+  const container = document.getElementById(containerId);
+  if (!container || !Array.isArray(rows)) return;
+  container.textContent = "";
+  const max = Math.max(...rows.map((row) => Number(row[valueKey]) || 0), 1);
+  rows.forEach((row) => {
+    const line = el("div", { className: `comparison-bar-row${winner && (row.name || row.label) === winner ? " is-selected" : ""}` });
+    const label = el("div", { className: "comparison-bar-label" });
+    label.appendChild(el("strong", { text: row.name || row.label }));
+    if (row.role || row.result || row.detail || row.decision) label.appendChild(el("span", { text: row.role || row.result || row.detail || row.decision }));
+    const track = el("div", { className: "comparison-bar-track" });
+    const fill = el("div", { className: "comparison-bar-fill" });
+    fill.style.width = `${Math.max(0, Math.min(100, ((Number(row[valueKey]) || 0) / max) * 100))}%`;
+    track.appendChild(fill);
+    line.appendChild(label);
+    line.appendChild(track);
+    line.appendChild(el("strong", { className: "comparison-bar-value", text: displayKey ? row[displayKey] : String(row[valueKey]) }));
+    container.appendChild(line);
+  });
+}
+
+function renderComparison() {
+  const data = PROJECT_DATA.comparison;
+  if (!data) return;
+
+  const flow = $("#comparison-architecture-flow");
+  if (flow) {
+    flow.textContent = "";
+    data.architecture.flow.forEach((step, index) => {
+      const item = el("div", { className: "comparison-flow-step" });
+      item.appendChild(el("span", { className: "comparison-flow-number", text: String(index + 1).padStart(2, "0") }));
+      item.appendChild(el("strong", { text: step.label }));
+      item.appendChild(el("span", { text: step.detail }));
+      flow.appendChild(item);
+    });
+  }
+  const architectureTable = $("#comparison-architecture-table");
+  if (architectureTable) {
+    architectureTable.textContent = "";
+    architectureTable.appendChild(comparisonTable(
+      ["Layer", "What it does", "Why it exists", "Source"],
+      data.architecture.rows.map((row) => [{ text: row.name, strong: true }, row.what, row.why, { text: row.source, source: "repository artifact" }]),
+    ));
+  }
+
+  renderComparisonSummary("comparison-model-summary", data.models.summary);
+  renderComparisonBars("comparison-model-chart", data.models.rows, { displayKey: "display", winner: "Bonsai 2 4B" });
+  const modelTable = $("#comparison-model-table");
+  if (modelTable) {
+    modelTable.textContent = "";
+    modelTable.appendChild(comparisonTable(
+      ["Model", "Ollama tag", "Answerable", "Safe refusals", "Median", "File", "Decision"],
+      data.models.rows.map((row) => [{ text: row.name, strong: row.name === "Bonsai 2 4B" }, row.tag, row.answerable, row.safety, row.median, row.size, row.decision]),
+    ));
+    modelTable.appendChild(el("p", { className: "comparison-source-note", text: `Source: ${data.models.source} -> final selection` }));
+  }
+
+  renderComparisonSummary("comparison-engine-summary", data.engines.summary);
+  renderComparisonBars("comparison-engine-chart", data.engines.rows.filter((row) => Number.isFinite(row.value)), { displayKey: "display", winner: "llama.cpp direct" });
+  const engineTable = $("#comparison-engine-table");
+  if (engineTable) {
+    engineTable.textContent = "";
+    engineTable.appendChild(comparisonTable(
+      ["Engine", "One user", "Four concurrent", "Warm response", "Model / memory", "Decision"],
+      data.engines.rows.map((row) => [{ text: row.name, strong: row.name === "Ollama", sub: row.detail }, row.one, row.four, row.first, row.memory, row.decision]),
+    ));
+    engineTable.appendChild(el("p", { className: "comparison-source-note", text: "Source: results/engine_comparison_2026-12-27.json; same Qwen3.5 4B family, engine-native formats, and separate one-user/four-request measurements." }));
+  }
+
+  renderComparisonSummary("comparison-rust-summary", data.rustPort.summary);
+  const rustTable = $("#comparison-rust-table");
+  if (rustTable) {
+    rustTable.textContent = "";
+    rustTable.appendChild(comparisonTable(
+      ["Dimension", "Result", "Meaning", "Source"],
+      data.rustPort.rows.map((row) => [row.name, row.result, row.note, row.source]),
+    ));
+  }
+
+  renderComparisonSummary("comparison-result-summary", data.results.summary);
+  const resultBars = $("#comparison-result-bars");
+  if (resultBars) {
+    resultBars.textContent = "";
+    data.results.bars.forEach((row) => {
+      const item = el("div", { className: "comparison-result-row" });
+      const top = el("div", { className: "comparison-result-top" });
+      top.appendChild(el("strong", { text: row.label }));
+      top.appendChild(el("strong", { text: row.display }));
+      const track = el("div", { className: "comparison-bar-track" });
+      const fill = el("div", { className: `comparison-bar-fill${row.value === 0 ? " is-zero" : ""}` });
+      fill.style.width = `${Math.max(row.value === 0 ? 2 : 0, Math.min(100, row.value))}%`;
+      track.appendChild(fill);
+      item.appendChild(top);
+      item.appendChild(track);
+      item.appendChild(el("span", { className: "comparison-cell-sub", text: `${row.detail} · ${row.source}` }));
+      resultBars.appendChild(item);
+    });
+  }
+  const resultTable = $("#comparison-result-table");
+  if (resultTable) {
+    resultTable.textContent = "";
+    resultTable.appendChild(comparisonTable(
+      ["Check", "Result", "Scope", "Source"],
+      data.results.rows.map((row) => [{ text: row.name, strong: true }, row.result, row.note, { text: row.source, source: "repository artifact" }]),
+    ));
+  }
+
+  const builtWith = $("#comparison-built-with");
+  if (builtWith) {
+    builtWith.textContent = "";
+    data.built.with.forEach((item) => {
+      const card = el("div", { className: "comparison-built-item" });
+      card.appendChild(el("strong", { text: item.name }));
+      card.appendChild(el("span", { text: item.detail }));
+      builtWith.appendChild(card);
+    });
+  }
+  const decisions = $("#comparison-decisions");
+  if (decisions) {
+    decisions.textContent = "";
+    decisions.appendChild(comparisonTable(
+      ["Decision", "Why", "Record"],
+      data.built.decisions.map((row) => [{ text: row.decision, strong: true }, row.why, { text: row.record, source: "committed artifact" }]),
+    ));
+  }
+  const roadmap = $("#comparison-roadmap");
+  if (roadmap && PROJECT_DATA.roadmap) {
+    roadmap.textContent = "";
+    [["Complete", PROJECT_DATA.roadmap.completed, "complete"], ["In progress", PROJECT_DATA.roadmap.inProgress, "progress"], ["Deferred", PROJECT_DATA.roadmap.deferred, "deferred"]].forEach(([label, items, status]) => {
+      const column = el("div", { className: "comparison-roadmap-column" });
+      column.appendChild(el("h4", { text: label }));
+      const list = el("ul");
+      items.slice(0, 5).forEach((item) => {
+        const li = el("li");
+        li.appendChild(el("span", { className: `comparison-roadmap-dot ${status}` }));
+        li.appendChild(document.createTextNode(item));
+        list.appendChild(li);
+      });
+      column.appendChild(list);
+      roadmap.appendChild(column);
+    });
+  }
+}
+
+function initComparisonTabs() {
+  const tabs = $$("[data-comparison-tab]");
+  const panels = $$(".comparison-panel");
+  if (!tabs.length || !panels.length) return;
+  tabs.forEach((tab) => {
+    tab.id = `comparison-tab-${tab.dataset.comparisonTab}`;
+    tab.addEventListener("click", () => {
+      const selected = tab.dataset.comparisonTab;
+      tabs.forEach((item) => {
+        const active = item === tab;
+        item.classList.toggle("is-active", active);
+        item.setAttribute("aria-selected", String(active));
+        item.tabIndex = active ? 0 : -1;
+      });
+      panels.forEach((panel) => { panel.hidden = panel.id !== `comparison-${selected}`; });
+    });
+    tab.addEventListener("keydown", (event) => {
+      const index = tabs.indexOf(tab);
+      const next = event.key === "ArrowRight" ? (index + 1) % tabs.length : event.key === "ArrowLeft" ? (index - 1 + tabs.length) % tabs.length : null;
+      if (next === null) return;
+      event.preventDefault();
+      tabs[next].focus();
+      tabs[next].click();
+    });
+  });
+}
+
 /* ---------------------------------------------------------- guardrails */
 
 function renderGuardrails(containerId, items) {
@@ -1223,6 +1525,7 @@ function initDeepArchitecture() {
 
 const VIEW_FOR_PATH = {
   "/": "chat",
+  "/comparison": "comparison",
   "/architecture": "architecture",
   "/experiments": "experiments",
   "/data": "data",
@@ -1232,6 +1535,7 @@ const VIEW_FOR_PATH = {
 
 const TITLE_FOR_VIEW = {
   chat: "Chat",
+  comparison: "Comparisons",
   architecture: "Architecture",
   experiments: "Experiments",
   data: "Data",
@@ -1319,6 +1623,109 @@ function initSidebarDrawer() {
   });
 }
 
+async function initWorkbenchDashboards() {
+  const coverageRefresh = $("#coverage-refresh");
+  const loadCoverage = async () => {
+    const note = $("#coverage-note");
+    try {
+      const data = await fetchJSON("/dashboard/coverage");
+      const inventory = data.inventory || {};
+      renderMetricStrip("#coverage-metrics", [
+        { value: inventory.companies, label: "companies observed" },
+        { value: inventory.observed_pairs, label: "company/year pairs" },
+        { value: inventory.observed_chunks, label: "indexed chunks" },
+        { value: inventory.min_fiscal_year && inventory.max_fiscal_year ? `${inventory.min_fiscal_year}–${inventory.max_fiscal_year}` : "—", label: "fiscal-year span" },
+      ]);
+      const freshness = data.freshness || {};
+      if (note) note.textContent = `${inventory.note || "Coverage is an observed index inventory."} Freshness: ${freshness.state || "unverified"}. Index identity: ${(inventory.index_identity_hash || "unavailable").slice(0, 16)}…`;
+    } catch { if (note) note.textContent = "Coverage inventory is unavailable in this deployment."; }
+  };
+  if (coverageRefresh) coverageRefresh.addEventListener("click", loadCoverage);
+  if ($("#coverage-dashboard")) loadCoverage();
+
+  const compareButton = $("#sec-compare-run");
+  const compareResult = $("#sec-compare-result");
+  if (compareButton) compareButton.addEventListener("click", async () => {
+    compareButton.disabled = true;
+    if (compareResult) compareResult.textContent = "Looking up exact XBRL tuples…";
+    try {
+      const ciks = $("#sec-compare-ciks").value.split(",").map((value) => Number(value.trim())).filter(Number.isInteger);
+      const years = $("#sec-compare-years").value.split(",").map((value) => Number(value.trim())).filter(Number.isInteger);
+      const concept = $("#sec-compare-concept").value.trim();
+      const data = await fetchJSON("/dashboard/compare", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ciks, years, concept }) });
+      if (!compareResult) return;
+      compareResult.textContent = "";
+      compareResult.appendChild(el("p", { className: "dashboard-note", text: data.note || data.error || "" }));
+      if (Array.isArray(data.points) && data.points.length > 0) {
+        const tableTarget = el("div");
+        compareResult.appendChild(tableTarget);
+        renderDashboardTable(tableTarget, ["Company", "CIK", "Fiscal year", "Value", "Unit", "Citation"], data.points.map((point) => [point.company, point.cik, point.fiscal_year, point.value, point.unit, point.citation]));
+      } else if (data.status === "ok") {
+        compareResult.appendChild(el("p", { className: "dashboard-note", text: "No approved exact facts matched those inputs. Nothing was estimated." }));
+      }
+    } catch { if (compareResult) compareResult.textContent = "The SEC comparison endpoint is unavailable."; }
+    finally { compareButton.disabled = false; }
+  });
+
+  const lab = $("#evaluation-lab");
+  if (lab) {
+    try {
+      const data = await fetchJSON("/dashboard/evaluation");
+      const modelSelect = $("#evaluation-model");
+      const engineSelect = $("#evaluation-engine");
+      (data.models || []).forEach((model) => modelSelect.appendChild(el("option", { text: model.name, attrs: { value: model.name } })));
+      (data.engines || []).forEach((engine) => engineSelect.appendChild(el("option", { text: engine.engine, attrs: { value: engine.engine } })));
+      const run = () => {
+        const model = (data.models || []).find((item) => item.name === modelSelect.value);
+        const engine = (data.engines || []).find((item) => item.engine === engineSelect.value);
+        const target = $("#evaluation-result");
+        if (!target) return;
+        target.textContent = "";
+        renderDashboardTable(target, ["Dimension", "Measured result", "Interpretation"], [
+          ["Model accuracy", model ? `${model.passed}/${model.total}` : "—", model ? model.decision : "Choose a model"],
+          ["Answerable questions", model ? `${model.answerable_passed}/${model.answerable_total}` : "—", "Correctness on questions expected to be answered"],
+          ["Safe refusals", model ? `${model.safe_refusals_passed}/${model.safe_refusals_total}` : "—", "Guard behavior on refusal controls"],
+          ["Median latency", model ? `${model.median_seconds} s` : "—", "Measured fixed-slice median"],
+          ["Engine throughput", engine && engine.single_user ? `${engine.single_user.median_tokens_per_second} tok/s` : "—", engine ? engine.decision : "Choose an engine"],
+          ["Four-request throughput", engine && engine.four_concurrent ? `${engine.four_concurrent.aggregate_tokens_per_second} tok/s` : "—", "Aggregate concurrency result"],
+        ]);
+        target.appendChild(el("p", { className: "dashboard-note", text: data.note || "" }));
+      };
+      $("#evaluation-run").addEventListener("click", run);
+      run();
+    } catch {
+      const target = $("#evaluation-result");
+      if (target) target.textContent = "Evaluation artifacts are unavailable.";
+    }
+  }
+
+  if ($("#cost-dashboard") || $("#security-dashboard")) {
+    try {
+      const overview = await fetchJSON("/dashboard/overview");
+      const cost = overview.cost || {};
+      renderMetricStrip("#cost-metrics", [
+        { value: cost.provider, label: "provider" },
+        { value: cost.model, label: "model" },
+        { value: cost.pricing_configured && cost.estimated_usd_per_query !== null ? `$${Number(cost.estimated_usd_per_query).toFixed(4)}` : "Not priced", label: "estimated/query" },
+      ]);
+      const costNote = $("#cost-note");
+      if (costNote) costNote.textContent = cost.note || "";
+      const telemetry = (overview.security || {}).telemetry || {};
+      renderMetricStrip("#security-metrics", [
+        { value: telemetry.scans ?? "—", label: "retrieval scans" },
+        { value: telemetry.blocked_candidates ?? "—", label: "blocked candidates" },
+        { value: telemetry.suspicious_candidates ?? "—", label: "suspicious candidates" },
+        { value: telemetry.poison_signal_count ?? "—", label: "poison signals" },
+      ]);
+      const securityNote = $("#security-note");
+      if (securityNote) securityNote.textContent = `Mode: ${(overview.security || {}).mode || "unavailable"}. Raw queries and evidence text are intentionally excluded from telemetry.`;
+    } catch {
+      const note = $("#cost-note");
+      if (note) note.textContent = "Runtime dashboard is unavailable.";
+    }
+  }
+}
+
 /* ---------------------------------------------------------------- init */
 
 function renderStaticFooterLinks() {
@@ -1357,6 +1764,10 @@ function init() {
   }
 
   renderStaticFooterLinks();
+
+  renderComparison();
+  initComparisonTabs();
+  initWorkbenchDashboards();
 
   const year = String(new Date().getFullYear());
   $$(".view-footer-year").forEach((n) => { n.textContent = year; });

@@ -50,7 +50,7 @@ def ask(deps, question):
 def test_figures_ratios_and_refusals_need_no_model(deps, question, status, expected):
     out = ask(deps, question)
     assert out.status == status
-    assert expected.lower() in (out.answer if status == "answered" else out.reason_code).lower()
+    assert expected.lower() in (out.answer.replace(",", "") if status == "answered" else out.reason_code).lower()
 
 
 def test_filing_question_reaches_the_answer_model_with_passages_from_the_right_filing(deps, monkeypatch):

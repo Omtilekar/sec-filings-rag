@@ -204,3 +204,13 @@ def test_unresolved_rows_excluded_from_denominators():
     s = v2.score_contract_row(row, behavior="RETRIEVAL_PERMITTED", reason_code=None, backend_calls=1, revised=True)
     agg = v2.aggregate_contract([s])
     assert agg["overall"]["behavior_correct"]["denominator"] == 0 and agg["unresolved_rows"][0]["question_id"] == "f"
+
+
+def test_passages_carry_the_name_the_question_uses():
+    @dataclass(frozen=True)
+    class Named(_R):
+        company: str = "ZQ33, INC."
+    rows = [Named(1, "emp", "we had 675 employees", 7, 2015)]
+    w = InFilterLexicalRetriever(_Base(rows), names_for_cik=lambda cik: ["ZQ33, INC.", "Tarn Lantern Corp."])
+    assert w.retrieve("How many employees did Tarn Lantern Corp. have?", 2, cik=7, fiscal_year=2015)[0].company == "ZQ33, INC. (also named Tarn Lantern Corp.)"
+    assert w.retrieve("How many employees did ZQ33 have?", 2, cik=7, fiscal_year=2015)[0].company == "ZQ33, INC."

@@ -25,6 +25,7 @@
 
     <nav class="sidebar-nav" aria-label="Primary">
       <a href="/" data-route="/" data-view="chat">Chat</a>
+      <a href="/comparison" data-route="/comparison" data-view="comparison">Comparisons</a>
       <a href="/architecture" data-route="/architecture" data-view="architecture">Architecture</a>
       <a href="/experiments" data-route="/experiments" data-view="experiments">Experiments</a>
       <a href="/data" data-route="/data" data-view="data">Data</a>
@@ -163,6 +164,127 @@
             </p>
           </form>
         </div>
+      </section>
+
+      <!-- ===================================================== Comparisons -->
+      <section data-view="comparison" class="view" hidden>
+        <div class="comparison-page">
+          <div class="comparison-hero">
+            <div>
+              <p class="section-eyebrow">Project comparison</p>
+              <h1 class="comparison-title">How our RAG compares</h1>
+              <p class="comparison-lede">
+                A compact, source-backed view of the choices behind SEC RAG:
+                what runs in the request path, what won the benchmarks, and what
+                is still being finished.
+              </p>
+            </div>
+            <div class="comparison-hero-note">
+              <span class="status-type status-type-live-runtime">Current build</span>
+              <span>Local FastAPI service over SEC filings and XBRL</span>
+            </div>
+          </div>
+
+          <div class="comparison-tabs" role="tablist" aria-label="Project comparison views">
+            <button type="button" class="comparison-tab is-active" role="tab" aria-selected="true" aria-controls="comparison-architecture" data-comparison-tab="architecture">Architecture</button>
+            <button type="button" class="comparison-tab" role="tab" aria-selected="false" aria-controls="comparison-models" data-comparison-tab="models" tabindex="-1">Models</button>
+            <button type="button" class="comparison-tab" role="tab" aria-selected="false" aria-controls="comparison-engines" data-comparison-tab="engines" tabindex="-1">Engines</button>
+            <button type="button" class="comparison-tab" role="tab" aria-selected="false" aria-controls="comparison-rust" data-comparison-tab="rust" tabindex="-1">Rust port</button>
+            <button type="button" class="comparison-tab" role="tab" aria-selected="false" aria-controls="comparison-results" data-comparison-tab="results" tabindex="-1">Test results</button>
+            <button type="button" class="comparison-tab" role="tab" aria-selected="false" aria-controls="comparison-built" data-comparison-tab="built" tabindex="-1">How it was built</button>
+          </div>
+
+          <div id="comparison-architecture" class="comparison-panel" role="tabpanel" aria-labelledby="comparison-tab-architecture">
+            <div class="comparison-section-heading">
+              <div><p class="section-eyebrow">System design</p><h2>How a question moves through the system</h2></div>
+              <span class="comparison-aside">Live request path</span>
+            </div>
+            <div id="comparison-architecture-flow" class="comparison-flow"></div>
+            <div id="comparison-architecture-table" class="comparison-table-wrap"></div>
+          </div>
+
+          <div id="comparison-models" class="comparison-panel" role="tabpanel" aria-labelledby="comparison-tab-models" hidden>
+            <div class="comparison-section-heading">
+              <div><p class="section-eyebrow">Answer-model benchmark</p><h2>Which model should run the RAG?</h2></div>
+              <span class="comparison-aside">Ollama · fixed comparison slice</span>
+            </div>
+            <div id="comparison-model-summary" class="comparison-summary-strip"></div>
+            <div class="comparison-card comparison-chart-card">
+              <h3>Pass rate on the fixed slice</h3>
+              <p class="comparison-muted">Higher is better. Each model saw the same 12 answerable and 6 should-refuse SEC questions through the full RAG path.</p>
+              <div id="comparison-model-chart" class="comparison-horizontal-chart"></div>
+            </div>
+            <div id="comparison-model-table" class="comparison-table-wrap"></div>
+          </div>
+
+          <div id="comparison-engines" class="comparison-panel" role="tabpanel" aria-labelledby="comparison-tab-engines" hidden>
+            <div class="comparison-section-heading">
+              <div><p class="section-eyebrow">Inference-engine benchmark</p><h2>Which engine should run the model?</h2></div>
+              <span class="comparison-aside">Comparison model: Qwen3.5 4B</span>
+            </div>
+            <div id="comparison-engine-summary" class="comparison-summary-strip"></div>
+            <div class="comparison-card comparison-chart-card">
+              <h3>Tokens written per second</h3>
+              <p class="comparison-muted">These are engine-native formats of the same Qwen3.5 4B model family: GGUF for Ollama and llama.cpp, EXL3 for ExLlamaV3, and AWQ for vLLM. Direct llama.cpp currently wins the four-request throughput test; Ollama remains the app choice because it is already integrated. vLLM installed but could not initialize its KV cache on this 8 GB GPU.</p>
+              <div id="comparison-engine-chart" class="comparison-horizontal-chart"></div>
+            </div>
+            <div id="comparison-engine-table" class="comparison-table-wrap"></div>
+            <p class="comparison-callout"><strong>Decision:</strong> keep Ollama for the app now. Direct llama.cpp is the fastest measured batch runner at 169.64 aggregate tokens/s, while Ollama is close for one user and already wired into the RAG workflow. ExLlamaV3 was slower here, and vLLM could not initialize its KV cache on this 8 GB GPU.</p>
+          </div>
+
+          <div id="comparison-rust" class="comparison-panel" role="tabpanel" aria-labelledby="comparison-tab-rust" hidden>
+            <div class="comparison-section-heading">
+              <div><p class="section-eyebrow">Incremental migration</p><h2>Python reference vs Rust port</h2></div>
+              <span class="comparison-aside">Parity-gated, not a big-bang rewrite</span>
+            </div>
+            <div id="comparison-rust-summary" class="comparison-summary-strip"></div>
+            <div id="comparison-rust-table" class="comparison-table-wrap"></div>
+            <p class="comparison-callout"><strong>Decision:</strong> keep Python as the reference service and move deterministic or CPU-bound boundaries to Rust only after differential tests pass. The current Rust slice covers the input guard and lightweight HTTP contract; retrieval, XBRL, embeddings and generation are not counted as ported.</p>
+          </div>
+
+          <div id="comparison-results" class="comparison-panel" role="tabpanel" aria-labelledby="comparison-tab-results" hidden>
+            <div class="comparison-section-heading">
+              <div><p class="section-eyebrow">Reliability</p><h2>What the tests say</h2></div>
+              <span class="comparison-aside">Frozen results + release gates</span>
+            </div>
+            <div id="comparison-result-summary" class="comparison-summary-strip"></div>
+            <div class="comparison-card">
+              <h3>Selected production checks</h3>
+              <div id="comparison-result-bars" class="comparison-result-bars"></div>
+              <p class="comparison-muted comparison-footnote">The numbers are small, frozen cohorts or regression gates. They describe tested behavior, not a guarantee about every future filing.</p>
+            </div>
+            <div id="comparison-result-table" class="comparison-table-wrap"></div>
+          </div>
+
+          <div id="comparison-built" class="comparison-panel" role="tabpanel" aria-labelledby="comparison-tab-built" hidden>
+            <div class="comparison-section-heading">
+              <div><p class="section-eyebrow">Engineering record</p><h2>How it was built</h2></div>
+              <span class="comparison-aside">Measured choices, explicit gaps</span>
+            </div>
+            <div class="comparison-card">
+              <h3>Built with</h3>
+              <div id="comparison-built-with" class="comparison-built-grid"></div>
+            </div>
+            <div class="comparison-card">
+              <h3>Decisions that shaped it</h3>
+              <div id="comparison-decisions" class="comparison-table-wrap"></div>
+            </div>
+            <div class="comparison-card">
+              <h3>Roadmap</h3>
+              <div id="comparison-roadmap" class="comparison-roadmap"></div>
+            </div>
+          </div>
+        </div>
+
+        <footer class="site-footer view-footer">
+          <div class="wrap">
+            <div class="footer-links">
+              <a href="/docs">API docs</a><a href="/health">Health</a><a href="/status">Status</a>
+              <a class="view-footer-github-link" href="#" hidden>GitHub repository</a>
+            </div>
+            <p class="footer-note">SEC RAG &middot; comparison view &middot; &copy; <span class="view-footer-year"></span></p>
+          </div>
+        </footer>
       </section>
 
       <!-- ====================================================== Architecture -->
@@ -323,6 +445,28 @@
             <h2 class="section-title">Full-corpus production build</h2>
             <p class="section-lede">Normalize &rarr; Chunk &rarr; Embed &rarr; Index &rarr; Serve.</p>
             <div class="card-grid" id="build-stage-cards"></div>
+            <div class="showcase-dashboard" id="coverage-dashboard" aria-live="polite">
+              <div class="showcase-dashboard-head">
+                <div><p class="section-eyebrow">Freshness &amp; coverage</p><h3>Can this answer be supported?</h3></div>
+                <button type="button" class="btn btn-secondary" id="coverage-refresh">Refresh coverage</button>
+              </div>
+              <div class="metric-strip" id="coverage-metrics"></div>
+              <div class="dashboard-note" id="coverage-note">Loading the indexed company/year inventory…</div>
+            </div>
+            <div class="showcase-dashboard sec-workflow" id="sec-workflow">
+              <div class="showcase-dashboard-head">
+                <div><p class="section-eyebrow">SEC-native workflow</p><h3>Compare exact XBRL facts</h3></div>
+                <span class="dashboard-pill">No model call</span>
+              </div>
+              <p class="dashboard-note">Enter CIKs, fiscal years and an XBRL concept. Missing tuples stay missing; the workflow never interpolates or generates a number.</p>
+              <div class="dashboard-form-grid">
+                <label>CIKs<input id="sec-compare-ciks" type="text" value="320193,789019" placeholder="320193, 789019"></label>
+                <label>Fiscal years<input id="sec-compare-years" type="text" value="2020,2019" placeholder="2020, 2019"></label>
+                <label>XBRL concept<input id="sec-compare-concept" type="text" value="Revenues" placeholder="Revenues"></label>
+                <button type="button" class="btn btn-primary" id="sec-compare-run">Run exact comparison</button>
+              </div>
+              <div id="sec-compare-result" class="dashboard-result" aria-live="polite"></div>
+            </div>
           </div>
         </div>
 
@@ -365,6 +509,30 @@
               Architecture page's "Evaluation &amp; Release" tab.
             </p>
             <div class="card-grid" id="evaluation-cards"></div>
+            <div class="showcase-dashboard evaluation-lab" id="evaluation-lab">
+              <div class="showcase-dashboard-head">
+                <div><p class="section-eyebrow">Interactive evaluation lab</p><h3>Choose a configuration and inspect the evidence</h3></div>
+                <button type="button" class="btn btn-primary" id="evaluation-run">Load comparison</button>
+              </div>
+              <div class="dashboard-form-grid">
+                <label>Model<select id="evaluation-model"><option value="">Loading models…</option></select></label>
+                <label>Engine<select id="evaluation-engine"><option value="">Loading engines…</option></select></label>
+                <label>Question set<select id="evaluation-set"><option value="fixed">Fixed 18-question comparison</option><option value="security">Security and citation checks</option></select></label>
+              </div>
+              <div id="evaluation-result" class="dashboard-result" aria-live="polite"></div>
+            </div>
+            <div class="dashboard-columns">
+              <div class="showcase-dashboard" id="cost-dashboard">
+                <p class="section-eyebrow">Cost control</p><h3>What will this run cost?</h3>
+                <div class="metric-strip" id="cost-metrics"></div>
+                <p class="dashboard-note" id="cost-note">Loading local/provider pricing…</p>
+              </div>
+              <div class="showcase-dashboard" id="security-dashboard">
+                <p class="section-eyebrow">Security posture</p><h3>What did the guards stop?</h3>
+                <div class="metric-strip" id="security-metrics"></div>
+                <p class="dashboard-note" id="security-note">Loading retrieval-security telemetry…</p>
+              </div>
+            </div>
           </div>
         </div>
 

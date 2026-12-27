@@ -44,6 +44,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 import numbers
+import re
 
 from src.api.period_intent import classify_period
 from src.api.scope import ACTION_REFUSE, REASON_COMPANY_AMBIGUOUS, REASON_COMPANY_REQUIRED, ScopePolicy
@@ -58,7 +59,7 @@ from src.eval.truth_contract import SUPPORTED_FISCAL_YEAR_MAX, SUPPORTED_FISCAL_
 from src.router.concepts import ConceptResolver, rules_with_concept_matching
 from src.router.rules import CompanyGazetteer, classify_intent
 from src.router.understanding import normalize_query
-from src.sql.ratio_calculator import RatioCalculator, requested_ratio
+from src.sql.ratio_calculator import RatioCalculator, requested_figure, requested_ratio
 from src.sql.xbrl_lookup import XbrlFactIndex
 
 ROUTE_DENSE = "dense"
@@ -108,6 +109,11 @@ def _try_structured_xbrl_route(question: str, *, gazetteer: CompanyGazetteer, re
         # classifier's substring company match is a disagreeing witness: if it saw a company the
         # extractor did not confirm, fail closed BEFORE any lookup (never trust either alone).
         classified, authoritative = set(decision.resolved_ciks), set(understanding.resolved_ciks)
+        if company_resolver is not None:  # "ONE" inside "money" and "RH" inside "Weyerhaeuser" are not companies
+            classified &= {cik for name, cik in gazetteer.resolve(question)
+                           if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", question if " " not in name else question.upper())}
+            # "ARAMARK" in 1995 and in 2015 are two registrants of one name; the year decides which is meant.
+            classified = {next((a for a in authoritative if company_resolver.shares_name(cik, a)), cik) for cik in classified}
         if classified and classified != authoritative:
             if "identity" in guards_disabled:
                 if guard_shadow is not None:
@@ -159,7 +165,7 @@ def _try_structured_xbrl_route(question: str, *, gazetteer: CompanyGazetteer, re
 
 
 def _try_ratio_route(question: str, scope_policy: ScopePolicy, calculator: RatioCalculator) -> QueryOutcome | None:
-    """A whole-company, full-year ratio computed from one 10-K's reported figures. None = not such a question, or a figure is
+    """A whole-company, full-year figure or ratio from one 10-K's reported figures. None = not such a question, or a figure is
     missing: the caller continues exactly as if the calculator did not exist (the calculation rule then still applies)."""
     u = scope_policy.understanding(question)
     if (u is None or len(u.resolved_ciks) != 1 or len(u.fiscal_years) != 1 or u.filing_years or u.unqualified_years
@@ -167,12 +173,14 @@ def _try_ratio_route(question: str, scope_policy: ScopePolicy, calculator: Ratio
             or classify_period(question, u).kind == "subannual"):
         return None
     cik, fiscal_year = u.resolved_ciks[0], u.fiscal_years[0]
-    ratio = requested_ratio(question, company_names=[m.name for m in u.company_mentions], fiscal_year=fiscal_year)
+    names = [m.name for m in u.company_mentions]
+    ratio = (requested_ratio(question, company_names=names, fiscal_year=fiscal_year)
+             or requested_figure(question, company_names=names, fiscal_year=fiscal_year))
     result = calculator.compute(ratio, cik=cik, fiscal_year=fiscal_year) if ratio is not None else None
     if result is None:
         return None
     return QueryOutcome(status="answered", answer=result.text(), citations=[result.adsh],
-                        route=ROUTE_STRUCTURED_XBRL, reason_code=None, scope="structured_xbrl_ratio")
+                        route=ROUTE_STRUCTURED_XBRL, reason_code=None, scope="structured_xbrl_figure" if ratio.unit == "reported" else "structured_xbrl_ratio")
 
 
 def _structured_fact_outcome(xbrl_index, *, cik: int, fiscal_year: int, concept: str, scope: str) -> QueryOutcome | None:
@@ -201,6 +209,9 @@ def _structured_fact_outcome(xbrl_index, *, cik: int, fiscal_year: int, concept:
     )
 
 
+SCOPE_NEAREST_REPORT = "filtered_cik_nearest_fy"
+
+
 def handle_query(question, *, max_length: int, generator, gazetteer: CompanyGazetteer,
                   registry, xbrl_index: XbrlFactIndex,
                   scope_policy: ScopePolicy | None = None,
@@ -214,8 +225,10 @@ def handle_query(question, *, max_length: int, generator, gazetteer: CompanyGaze
                             ratio_calculator=ratio_calculator)
     understanding = (scope_policy.understanding(question) if scope_policy is not None and
                      isinstance(question, str) and question.strip() and len(question) <= max_length else None)
-    return replace(outcome, guard_shadow={**shadow, **outcome.guard_shadow},
-                   resolution_notes=understanding.resolution_notes if understanding is not None else ())
+    notes = understanding.resolution_notes if understanding is not None else ()
+    if outcome.scope == SCOPE_NEAREST_REPORT:
+        notes += ("year: no 10-K for the year asked about; read in the filer's nearest one",)
+    return replace(outcome, guard_shadow={**shadow, **outcome.guard_shadow}, resolution_notes=notes)
 
 
 def _handle_query(question, *, max_length, generator, gazetteer, registry, xbrl_index,
@@ -291,6 +304,10 @@ def _handle_query(question, *, max_length, generator, gazetteer, registry, xbrl_
             reason_code=scope.reason_code, scope=scope.label,
         )
     pair = (scope.filters.get("cik"), scope.filters.get("fiscal_year"))
+    if None not in pair and scope_policy.coverage_pairs is not None and pair not in scope_policy.coverage_pairs and \
+            (near := scope_policy.nearest_report(question, *pair)) is not None:
+        scope = replace(scope, filters={**scope.filters, "fiscal_year": near}, label=SCOPE_NEAREST_REPORT)
+        pair = (pair[0], near)
     if None not in pair and scope_policy.coverage_pairs is not None and pair not in scope_policy.coverage_pairs:
         if "coverage" in guards_disabled:
             guard_shadow["coverage"] = "rejected:scope_not_in_corpus"

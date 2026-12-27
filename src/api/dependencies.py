@@ -51,7 +51,8 @@ from src.retrieval.scoped_lexical import (
 )
 from src.router.concepts import CONCEPT_MATCHING_VERSION, ConceptResolver
 from src.router.rules import CompanyGazetteer
-from src.router.company_resolver import CompanyResolver
+from src.retrieval.passage_context import PASSAGE_CONTEXT_VERSION
+from src.router.company_resolver import CompanyResolver, load_filer_names
 from src.router.understanding import QueryUnderstandingExtractor
 from src.security import RetrievalSecurityGuard
 from src.storage import get_storage
@@ -289,9 +290,10 @@ def _build_production_dense(settings: Settings, storage):
         if ranking in RERANKED_RANKINGS:
             from src.rerank.cross_encoder import BGE_RERANKER_V2_M3, CROSS_ENCODER_MINILM_L6
             rerank = lazy_cross_encoder(resolve_device(settings.device), BGE_RERANKER_V2_M3 if full else CROSS_ENCODER_MINILM_L6)
-        retriever = InFilterLexicalRetriever(retriever, names_for_cik=lazy_registrant_names(lambda: storage.xbrl_db),
+        retriever = InFilterLexicalRetriever(retriever, names_for_cik=lazy_registrant_names(lambda: storage.xbrl_db, tuple if settings.sample_data else load_filer_names),
                                              rerank=rerank, full_rerank=full)
-        cache_identity = {**cache_identity, **FILTERED_RANKING_IDENTITY, "filtered_ranking": ranking}
+        cache_identity = {**cache_identity, **FILTERED_RANKING_IDENTITY, "filtered_ranking": ranking, "registrant_names": "submissions_and_filing_text",
+                          **({"passage_context": PASSAGE_CONTEXT_VERSION} if full else {})}
     runtime = {
         "dense_retriever_mode": "production",
         "embedding_model": contract.embedding_model,
@@ -356,7 +358,7 @@ def build_production_dependencies(settings: Settings | None = None) -> Productio
     filtering = dense_runtime["dense_retriever_mode"] == "production"
     scope_policy = ScopePolicy(
         QueryUnderstandingExtractor(gazetteer, registry, fiscal_year_window=DENSE_CORPUS_FISCAL_YEAR_WINDOW,
-                                    company_resolver=CompanyResolver(xbrl_con) if settings.resolver == "v2" else None)
+                                    company_resolver=CompanyResolver(xbrl_con, () if settings.sample_data else load_filer_names()) if settings.resolver == "v2" else None)
         if filtering else None,
         filtering_supported=filtering, allow_unscoped=settings.allow_unscoped_dense_search,
         guards_disabled=settings.guards_disabled,

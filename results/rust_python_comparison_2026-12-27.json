@@ -1,0 +1,76 @@
+{
+  "date": "2026-12-27",
+  "scope": "incremental deterministic input-boundary and lightweight HTTP contract",
+  "recommendation": "keep Python as the reference service and grow Rust behind parity gates",
+  "repo_inventory": {
+    "python_files": 837,
+    "python_code_lines": 128974,
+    "python_test_lines": 61960,
+    "cpp_files": 81,
+    "cpp_code_lines": 18986,
+    "scan_recommendation": "hot paths only"
+  },
+  "parity": {
+    "guard_cases": 10,
+    "guard_cases_passed": 10,
+    "guard_mismatches": 0,
+    "covered_reasons": [
+      "empty_input",
+      "input_too_long",
+      "prompt_injection_detected",
+      "advice_request_detected",
+      "pii_detected",
+      "out_of_scope",
+      "disallowed_control_character"
+    ],
+    "request_id_comparison": "excluded because Python emits a UUID and Rust emits a local test identifier"
+  },
+  "tests": {
+    "rust_unit_and_integration": {"passed": 5, "failed": 0},
+    "python_api_and_static_portable": {"passed": 40, "failed": 0},
+    "python_local_data_optional": {"deselected": 1, "note": "the optional local-data test requires lancedb, which is not installed in this shell"}
+  },
+  "runtime": {
+    "health_requests": 50,
+    "method": "sequential curl.exe requests against warm local services",
+    "rust_total_ms": 643.6,
+    "python_total_ms": 713.0,
+    "rust_ms_per_request": 12.87,
+    "python_ms_per_request": 14.26,
+    "warning": "curl process startup is included; this is a smoke comparison, not a full load test"
+  },
+  "footprint": {
+    "rust_release_server_bytes": 2947584,
+    "rust_release_server_mib": 2.81,
+    "rust_working_set_mib": 9.12,
+    "python_docker_image_mib": 570.08,
+    "python_container_working_set_mib": 126.2,
+    "rust_direct_dependencies": 6,
+    "rust_dependency_tree_depth_one": 6,
+    "python_runtime_dependencies_from_scan": 18,
+    "python_dev_dependencies_from_scan": 27
+  },
+  "feature_coverage": {
+    "ported": [
+      "input normalization used by the guard",
+      "input length and control-character checks",
+      "injection, advice, PII and scope checks for the parity corpus",
+      "typed /health, /status and guard-rejection /query response"
+    ],
+    "not_ported": [
+      "LanceDB dense retrieval",
+      "DuckDB/XBRL serving",
+      "embedding and reranking models",
+      "Ollama/OpenRouter generation",
+      "full FastAPI request-boundary/session/plan machinery",
+      "static UI"
+    ]
+  },
+  "sources": {
+    "migration_record": "rust-port/PORTING.md",
+    "rust_crate": "rust-port/Cargo.toml",
+    "guard_fixture": "rust-port/fixtures/guard_cases.json",
+    "python_reference": "src/guards/input.py",
+    "http_reference": "src/api/app.py"
+  }
+}

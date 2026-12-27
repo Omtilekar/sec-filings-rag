@@ -50,7 +50,10 @@ _COMPANY_AMBIGUITIES = {"ambiguous_company_name", "overlapping_company_mentions"
 
 _NON_FISCAL_YEAR_AMBIGUITIES = {"calendar_date_not_fiscal_year", "unresolvable_two_digit_year"}
 
-_REPORT_DETAIL = re.compile(r"\b(?:first\s+)?(?:(?:\d+|two|three|six|nine|ten|twelve)[\s-]+)?months?\b|\b(?:quarterly|monthly|weekly|daily)\b")
+_REPORT_DETAIL = re.compile(r"\b(?:first\s+)?(?:(?:\d+|two|three|six|nine|ten|twelve)[\s-]+)?months?\b|\b(?:quarterly|monthly|weekly|daily)\b|\b(?:which|what|each)\s+(?:fiscal\s+)?quarter\b")
+
+# "10-1/4% Notes" is a rate and "prior year development" an insurance term, not dates or periods.
+_NOT_A_PERIOD = re.compile(r"\b\d{1,2}[\s-]+\d{1,2}/\d{1,2}\s*%|\bprior[\s-]+years?(?=\s+(?:(?:net|claims?|loss|reserve)\s+)*development\b)")
 
 REASON_COMPANY_REQUIRED = "scope_company_required"
 REASON_COMPANY_AMBIGUOUS = "scope_company_ambiguous"
@@ -82,13 +85,21 @@ def _refuse(code: str) -> ScopeDecision:
     return ScopeDecision(ACTION_REFUSE, reason_code=code, label=f"refused_{code}")
 
 
+class Coverage(frozenset):
+    """(cik, fiscal_year) pairs with indexed text; `passages` holds how many passages each has."""
+    passages: dict[tuple[int, int], int]
+
+
 def load_coverage_pairs(path, *, index_identity_hash: str | None) -> frozenset[tuple[int, int]] | None:
     """(cik, fiscal_year) pairs with indexed text. The caller names the inventory file; this module never does.
     None (coverage check off, logged) when the file is missing or describes another index: a stale list would refuse good questions."""
     try:
         inventory = json.loads(path.read_text(encoding="utf-8"))
         if index_identity_hash is not None and inventory["index_identity_hash"] == index_identity_hash:
-            return frozenset((int(cik), int(fy)) for cik, fy, _ in inventory["pairs"])
+            passages = {(int(cik), int(fy)): count for cik, fy, count in inventory["pairs"]}
+            coverage = Coverage(passages)
+            coverage.passages = passages
+            return coverage
         reason = "index_mismatch"
     except (OSError, ValueError, KeyError, TypeError) as exc:
         reason = type(exc).__name__
@@ -106,9 +117,9 @@ class ScopePolicy:
         self.filtering_supported = filtering_supported
         self.allow_unscoped = allow_unscoped
         self.guards_disabled = guards_disabled
-        self.coverage_pairs = coverage_pairs
         # one extraction per question even though service calls precheck() and decide()
         self._analyze = lru_cache(maxsize=256)(self._analyze_uncached)
+        self.coverage_pairs = coverage_pairs
         self._safe = safe_vocabulary()
         if extractor is not None:
             label_tokens = {t for k in (*getattr(extractor, "_labels", {}), *getattr(extractor, "_disabled", {})) for t in k.split()}
@@ -122,6 +133,18 @@ class ScopePolicy:
                                      max_name_tokens=self._extractor.max_name_tokens,
                                      years=years, explicit_fiscal_years=u.fiscal_years)
         return u, reasons
+
+    @property
+    def coverage_pairs(self) -> frozenset[tuple[int, int]] | None:
+        return self._coverage_pairs
+
+    @coverage_pairs.setter
+    def coverage_pairs(self, pairs) -> None:
+        """Also tells the company resolver, which prefers the owner of a name that filed for the year asked about."""
+        self._coverage_pairs = pairs
+        if self.company_resolver is not None:
+            self.company_resolver.coverage = pairs
+            self._analyze.cache_clear()
 
     @property
     def company_resolver(self):
@@ -153,6 +176,17 @@ class ScopePolicy:
             if idx in covered and re.fullmatch(r"(?:19|20)\d{2}", m.group()):
                 out.add(int(m.group()))
         return frozenset(out)
+
+    def nearest_report(self, question: str, cik: int, year: int) -> int | None:
+        """The year of the filing to read when the filer has none for the year asked about. A 10-K repeats the figures and events of the
+        one or two years before it, and tells what happened up to its filing early in the next year. None when the question names the
+        missing report itself."""
+        from src.router.company_resolver import named_report_years
+        if year in named_report_years(normalize_query(question).casefold()):
+            return None
+        early = re.search(rf"\b(?:jan|feb|mar)[a-z]*\.?\s+(?:\d{{1,2}},?\s+)?{year}\b", normalize_query(question).casefold())
+        around = ((-1,) if early else ()) + (1, 2)
+        return next((year + step for step in around if (cik, year + step) in (self.coverage_pairs or ())), None)
 
     def rule_off(self, rule: str) -> bool:
         return "scope" in self.guards_disabled or f"scope.{rule}" in self.guards_disabled
@@ -228,6 +262,7 @@ class ScopePolicy:
             return classify_period(question, u, name_covered_years=covered_years)
         text, _ = self.company_resolver.year_text(
             mask_company_names(question.casefold(), (m.name for m in u.company_mentions)), u.resolved_ciks)
+        text = _NOT_A_PERIOD.sub(" ", text)
         period = classify_period(text, u, name_covered_years=covered_years)
         if period.kind == "subannual" and len(u.fiscal_years) == 1 and named_report_years(text) == set(u.fiscal_years):
             # "nine months" / "quarterly rate" inside a named annual report is a detail to find there.
