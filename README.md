@@ -10,7 +10,7 @@ Q: What were Quidel's total assets in fiscal 2023?
 Refused: the filings here end in 2020
 ```
 
-**Try it in a few minutes:** `docker compose up --build`, then open http://127.0.0.1:8000. It uses a [small sample](#try-the-sample) of real filings from 20 companies.
+**Try it in a few minutes:** `docker compose up --build`, then open http://127.0.0.1:8000. It uses a [small sample](#try-the-sample) of real filings and figures from 22 companies.
 
 Everything runs locally on one laptop (8 GB GPU, 32 GB RAM), including the language model. An optional cloud answer model (via OpenRouter) is about 2.5 times faster at about $0.0005 a question, with the same accuracy on the tests here ([comparison](docs/answer_models.md)).
 
@@ -145,7 +145,7 @@ One idea failed, then worked. Letting a small cross-encoder (MiniLM) decide the 
 
 ## Try the sample
 
-The repository includes 8 MB of real data cut from the full build: XBRL figures for 20 companies (2016-2020), and 23 filings from 19 of them (4,410 passages with their embeddings). Apple has figures only.
+The repository includes 8 MB of real data cut from the full build: XBRL figures for 22 companies (2016-2020), and 23 filings from 19 of them (4,410 passages with their embeddings). Apple, Microsoft and Alphabet have figures but no filing passages in the sample.
 
 ```bash
 docker compose up --build        # web page at http://127.0.0.1:8000

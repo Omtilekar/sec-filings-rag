@@ -12,7 +12,8 @@ CHECKS = (
     ("What was Costco's inventory turnover in fiscal 2020?", "answered", "inventory turnover"),
     ("What were Quidel's total assets in fiscal 2023?", "rejected", "scope_fiscal_year_unsupported"),
     ("What risks did Apple describe in fiscal 2019?", "rejected", "scope_not_in_corpus"),
-    ("What were Microsoft's total assets in fiscal 2019?", "rejected", "scope_company_required"),
+    ("What were Microsoft's total assets in fiscal 2019?", "answered", "286556000000"),
+    ("What was Google's revenue in fiscal 2018?", "answered", "136819000000"),
     ("Is Quidel stock a good buy right now?", "rejected", "advice_request_detected"),
 )
 

@@ -1,4 +1,4 @@
-"""The small sample dataset: real filings for 20 companies, so the app runs without the 100 GB build.
+"""The small sample dataset: real filings and figures for 22 companies, so the app runs without the 100 GB build.
 
     python scripts/sample_data.py build     # sample/*.parquet -> sample/built/ (index + figures, a few seconds)
     python scripts/sample_data.py export    # maintainers only: cut sample/*.parquet out of the full local data
@@ -26,6 +26,8 @@ TABLES = ("chunks", "facts", "submissions")
 # cik -> fiscal years whose filing text is included. Figures cover 2016-2020 for every company listed.
 FILINGS: dict[int, tuple[int, ...]] = {
     320193: (),               # Apple: figures only, the source corpus has no Apple text after 2015
+    789019: (),              # Microsoft: figures only in the sample
+    1652044: (),             # Alphabet/Google: figures only in the sample
     1800: (2019,),            # Abbott
     1467373: (2019,),         # Accenture
     796343: (2017,),          # Adobe
