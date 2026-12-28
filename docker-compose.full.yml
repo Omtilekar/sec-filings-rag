@@ -9,7 +9,7 @@ services:
       STORAGE_ROOT: /app/data
       SAMPLE_DATA: "false"
       EMBEDDING_DEVICE: cpu
-      BUILD_COMMIT: 484c1b2
+      BUILD_COMMIT: bd12667
     volumes:
       - models:/home/app/.cache/huggingface
       - "C:/Om/Codes/RAG/data:/app/data:ro"
