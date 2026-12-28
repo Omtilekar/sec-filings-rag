@@ -232,9 +232,11 @@ def _try_derived_route(question: str, *, scope_policy: ScopePolicy, xbrl_index: 
     understanding = scope_policy.understanding(question)
     if understanding is None:
         return None
-    ciks = list(getattr(understanding, "resolved_ciks", ()) or ())
-    years = _derived_years(question, understanding)
     low = normalize_query(question).casefold()
+    ciks = list(getattr(understanding, "resolved_ciks", ()) or ())
+    if not ciks:
+        ciks = [int(value) for value in re.findall(r"\bcik\s*(?:no\.?|number|#|:)?\s*0*(\d{1,10})\b", low)]
+    years = _derived_years(question, understanding)
     # Derived analytics must not become a back door around the authoritative
     # identity and period contracts.  In particular, a disabled scope guard is
     # only a test/debug switch; it must not make an unknown or conflicting CIK
@@ -586,6 +588,12 @@ def _handle_query(question, *, max_length, generator, gazetteer, registry, xbrl_
         if early is not None:
             return QueryOutcome(status="rejected", answer=None, citations=[], route=None,
                                 reason_code=early.reason_code, scope=early.label)
+        understanding_for_guard = scope_policy.understanding(question)
+        if (understanding_for_guard is not None and not getattr(understanding_for_guard, "company_mentions", ())
+                and re.search(r"\b(?:revenue|revenues|sales|assets|liabilities|income|earnings|margin|ratio|xbrl|fact)\b", question, re.I)
+                and not _ACCESSION_RE.search(question)):
+            return QueryOutcome(status="rejected", answer=None, citations=[], route=None,
+                                reason_code=REASON_COMPANY_REQUIRED, scope="scope_company_required")
         derived = _try_derived_route(question, scope_policy=scope_policy, xbrl_index=xbrl_index)
         if derived is not None:
             return derived
