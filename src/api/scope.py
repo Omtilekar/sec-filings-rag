@@ -257,7 +257,7 @@ class ScopePolicy:
             if any(year < 2016 or year > 2020 for year in years):
                 yield "fiscal_year", REASON_YEAR_UNSUPPORTED
         lexical_fact = bool(re.search(r"\b(?:revenue|revenues|sales|assets|liabilities|income|earnings|margin|ratio|xbrl|fact)\b", question, re.I))
-        if not accession_present and not u.resolved_ciks and (u.xbrl_concepts or lexical_fact or any(a.code == "ambiguous_concept_label" for a in u.ambiguities)):
+        if not accession_present and (not u.company_mentions or not u.resolved_ciks) and (u.xbrl_concepts or lexical_fact or any(a.code == "ambiguous_concept_label" for a in u.ambiguities)):
             yield "company_required", REASON_COMPANY_REQUIRED
         if reasons and not calculation_request(question):
             yield "multi_value", REASON_MULTI_VALUE if u.resolved_ciks else REASON_COMPANY_REQUIRED

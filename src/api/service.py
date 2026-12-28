@@ -248,7 +248,7 @@ def _try_derived_route(question: str, *, scope_policy: ScopePolicy, xbrl_index: 
     if explicit_ciks and mentioned_ciks and explicit_ciks.isdisjoint(mentioned_ciks):
         return None
     period = classify_period(question, understanding)
-    if period.kind in {"subannual", "calendar_annual", "filing_date", "bare"}:
+    if period.kind in {"subannual", "calendar_annual", "filing_date"}:
         return None
     if re.search(r"\bas\s+of\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}[^.?!]{0,12}\b(?:19|20)\d{2}\b|\b\d{1,2}/\d{1,2}/(?:19|20)\d{2}\b", low):
         return None
