@@ -23,6 +23,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import os
 import threading
 
 import duckdb
@@ -159,6 +160,7 @@ class ProductionDependencies:
             })
             return config
         config.update(runtime)
+        config["build_commit"] = os.getenv("BUILD_COMMIT", "unknown")
         config["concept_matching"] = CONCEPT_MATCHING_VERSION if self.concept_resolver is not None else "frozen_rules"
         config["company_alias_resolution"] = "v2" if self.settings.resolver == "v2" else "disabled"
         if self.scope_policy is not None:

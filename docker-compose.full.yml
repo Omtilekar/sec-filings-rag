@@ -1,0 +1,16 @@
+# Full-corpus override for testing. Use together with the sample compose file:
+#   docker compose -f docker-compose.yml -f docker-compose.full.yml up --build
+# Mounts the real full data and index read-only, and starts the app without --sample.
+# The sample file is unchanged; `docker compose -f docker-compose.yml up` still serves the sample.
+services:
+  app:
+    command: ["python", "scripts/demo.py", "--serve", "--container"]
+    environment:
+      STORAGE_ROOT: /app/data
+      SAMPLE_DATA: "false"
+      EMBEDDING_DEVICE: cpu
+      BUILD_COMMIT: dc0237b
+    volumes:
+      - models:/home/app/.cache/huggingface
+      - "C:/Om/Codes/RAG/data:/app/data:ro"
+      - "C:/Om/Codes/RAG/artifacts:/app/artifacts:ro"
