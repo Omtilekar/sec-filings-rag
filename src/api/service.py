@@ -98,7 +98,8 @@ def split_question_parts(question: str) -> list[str]:
     if not re.search(r"\b(?:revenue|revenues|assets|liabilities|income|nets+income|sales)\b", left, re.I):
         return [question.strip()]
     owner = re.search(r"(?:what\s+was|how\s+much\s+was|report)\s+(.+?)\s+(?:revenue|revenues|assets|liabilities|income|net\s+income|sales)\b", left, re.I)
-    subject = re.sub(r"['’]s$", "", owner.group(1).strip(), flags=re.I) if owner else ""
+    subject = re.sub(r"\b(?:19|20)\d{2}\b", "", owner.group(1).strip()) if owner else ""
+    subject = re.sub(r"['’]s$", "", subject.strip(), flags=re.I)
     second = (f"What risks did {subject}'s filing disclose in " + re.sub(r"^risks?\s+(?:were\s+)?(?:disclosed\s+)?in\s+", "", right, flags=re.I)
               if subject and re.match(r"risks?\b", right, re.I) else right)
     return [left.rstrip("? ") + "?", second.rstrip("? ") + "?"]
@@ -113,11 +114,14 @@ def _try_accession_route(question: str, *, xbrl_con=None) -> QueryOutcome | None
         return None
     low = question.casefold()
     requested = []
-    for phrase, tag in (("revenue", "Revenues"), ("sales", "Revenues"),
-                        ("net income", "NetIncomeLoss"), ("assets", "Assets"),
-                        ("liabilities", "Liabilities"), ("operating income", "OperatingIncomeLoss")):
+    for phrase, tag in (("revenue", "Revenues"), ("revenues", "Revenues"), ("sales", "Revenues"),
+                        ("net income", "NetIncomeLoss"), ("netincomeloss", "NetIncomeLoss"),
+                        ("assets", "Assets"), ("liabilities", "Liabilities"),
+                        ("operating income", "OperatingIncomeLoss"), ("operatingincomeloss", "OperatingIncomeLoss")):
         if phrase in low and tag not in requested:
             requested.append(tag)
+    if "Revenues" in requested:
+        requested.extend(tag for tag in REVENUE_TAGS[1:] if tag not in requested)
     if not requested:
         requested = list(REVENUE_TAGS[:1])
     placeholders = ", ".join("?" for _ in requested)
@@ -271,7 +275,17 @@ def _try_derived_route(question: str, *, scope_policy: ScopePolicy, xbrl_index: 
             citations.append(result.adsh)
 
     # CAGR is defined over the first and last requested year.
-    if "cagr" in low:
+    if "annual fact" in low and "point-in-time" in low:
+        lines.append("An annual duration fact uses qtrs=4 for a full fiscal year; an Assets balance-sheet fact is point-in-time and uses qtrs=0 at the reporting date. They are different XBRL period types and must not be compared as the same kind of measurement.")
+        for cik in ciks:
+            year = years[-1]
+            for tag in ("Revenues", "Assets"):
+                result = _derived_fact(xbrl_index, cik=cik, fiscal_year=year, tags=REVENUE_TAGS if tag == "Revenues" else (tag,))
+                if result is not None:
+                    lines.append(f"{result.company or f'CIK {cik}'} {result.tag} in {year}: {result.value:,.0f} {result.unit}; accession {result.adsh}.")
+                    add_citation(result)
+    # CAGR is defined over the first and last requested year.
+    elif "cagr" in low:
         if len(years) < 2:
             return None
         start, end = years[0], years[-1]

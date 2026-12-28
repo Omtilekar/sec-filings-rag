@@ -180,6 +180,18 @@ def test_accession_route_returns_structured_facts_and_provenance_metadata():
     assert "qtrs=4" in out.answer and "qtrs=0" in out.answer and "version=us-gaap" in out.answer
 
 
+def test_accession_route_requests_all_revenue_aliases_not_only_revenues():
+    class RevenueAliasConnection:
+        def execute(self, sql, params):
+            return SimpleNamespace(fetchall=lambda: [
+                ("RevenueFromContractWithCustomerExcludingAssessedTax", "us-gaap", "20200926", 4, "USD", 274515000000.0, "0000320193-20-000096", 320193, "APPLE INC", "10-K", "2020-10-30", "2020-09-26"),
+                ("NetIncomeLoss", "us-gaap", "20200926", 4, "USD", 57411000000.0, "0000320193-20-000096", 320193, "APPLE INC", "10-K", "2020-10-30", "2020-09-26"),
+                ("Assets", "us-gaap", "20200926", 0, "USD", 323888000000.0, "0000320193-20-000096", 320193, "APPLE INC", "10-K", "2020-10-30", "2020-09-26"),
+            ])
+    out = _try_accession_route("Verify exact Revenues, NetIncomeLoss, and Assets under accession 0000320193-20-000096.", xbrl_con=RevenueAliasConnection())
+    assert all(tag in out.answer for tag in ("RevenueFromContractWithCustomerExcludingAssessedTax", "NetIncomeLoss", "Assets"))
+
+
 def test_mixed_xbrl_and_filing_question_is_split_into_independent_parts():
     parts = split_question_parts("What was Apple's revenue in 2020, and what risks were disclosed in Item 1A?")
     assert parts == ["What was Apple's revenue in 2020?", "What risks did Apple's filing disclose in Item 1A?"]
