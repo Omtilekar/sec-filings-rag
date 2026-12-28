@@ -44,7 +44,7 @@ from src.guards.input import check_input
 from .query_contract import CONTRACT_VERSION, NARRATIVE_YEARS, ContractEngine, body_has_source, public_code, scope_statement
 from .request_boundary import PLAN_HEADER, SESSION_PATH, BoundaryConfig, RequestBoundary, RequestBoundaryMiddleware, short_ref, task_hash
 from .schemas import ExecuteResponse, HealthResponse, PrepareResponse, QueryRequest, QueryResponse, StatusResponse, WorkbenchExecuteResponse
-from .service import OUTPUT_POLICY_DEFAULT, OUTPUT_POLICY_WORKBENCH, execute_authorized, handle_query, split_question_parts, workbench_outcome_kind
+from .service import OUTPUT_POLICY_DEFAULT, OUTPUT_POLICY_WORKBENCH, execute_authorized, handle_query, workbench_outcome_kind
 from .workbench_catalogue import LazyWorkbenchCatalogue, WorkbenchCatalogue
 from .insights import chart_xbrl, compare_xbrl, dashboard_overview, evidence_detail, evaluation_dashboard, coverage_dashboard, verify_claims
 
@@ -238,7 +238,9 @@ def create_app(*, dependencies=None, settings=None, request_id_factory=None, que
             log_event(log, logging.INFO, "request_completed", request_id=request_id, route=None, status="rejected", reason_code=code, scope="confirmation_required",
                       citation_count=0, elapsed_ms=round((time.perf_counter() - start) * 1000, 1))
             return QueryResponse(status="rejected", answer=None, citations=[], route=None, reason_code=code, request_id=request_id)
-        chart = chart_xbrl(request.question, deps)
+        # A chart request is answered before the router, but never before the input guard: a blocked question falls through and is refused below.
+        guard = check_input(request.question, max_length=settings.input_guard_max_length, require_domain_signal=False)
+        chart = chart_xbrl(request.question, deps) if guard.allowed else None
         if chart is not None:
             elapsed_ms = (time.perf_counter() - start) * 1000
             status = chart["status"]
@@ -251,29 +253,6 @@ def create_app(*, dependencies=None, settings=None, request_id_factory=None, que
                 "route": route, "reason_code": chart["reason_code"], "request_id": request_id,
                 "chart": chart["chart"],
             })
-        parts = split_question_parts(request.question)
-        if len(parts) > 1:
-            part_results = []
-            citations = []
-            for part in parts:
-                part_outcome = handle_query(
-                    part, max_length=settings.input_guard_max_length,
-                    generator=deps.generator, gazetteer=deps.gazetteer,
-                    registry=deps.registry, xbrl_index=deps.xbrl_index,
-                    scope_policy=getattr(deps, "scope_policy", None),
-                    concept_resolver=getattr(deps, "concept_resolver", None),
-                    ratio_calculator=getattr(deps, "ratio_calculator", None),
-                    xbrl_con=getattr(deps, "_xbrl_con", getattr(deps, "xbrl_con", None)),
-                )
-                citations.extend(c for c in part_outcome.citations if c not in citations)
-                part_results.append({"question": part, "status": part_outcome.status, "answer": part_outcome.answer,
-                                     "citations": part_outcome.citations, "route": part_outcome.route,
-                                     "reason_code": part_outcome.reason_code})
-            status = "answered" if all(item["status"] == "answered" for item in part_results) else "rejected"
-            answer = "\n\n".join(f"Part {index}: {item['answer']}" for index, item in enumerate(part_results, 1) if item["answer"])
-            return JSONResponse(content={"status": status, "answer": answer or None, "citations": citations,
-                                         "route": "multi_part", "reason_code": None if status == "answered" else "multi_part_partial",
-                                         "request_id": request_id, "parts": part_results})
         outcome = handle_query(
             request.question, max_length=settings.input_guard_max_length,
             generator=deps.generator, gazetteer=deps.gazetteer,
@@ -281,7 +260,7 @@ def create_app(*, dependencies=None, settings=None, request_id_factory=None, que
             scope_policy=getattr(deps, "scope_policy", None),
             concept_resolver=getattr(deps, "concept_resolver", None),
             ratio_calculator=getattr(deps, "ratio_calculator", None),
-            xbrl_con=getattr(deps, "_xbrl_con", getattr(deps, "xbrl_con", None)),
+            analytics=getattr(deps, "analytics", None),
         )
         elapsed_ms = (time.perf_counter() - start) * 1000
         log_event(

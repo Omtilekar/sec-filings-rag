@@ -9,7 +9,8 @@ services:
       STORAGE_ROOT: /app/data
       SAMPLE_DATA: "false"
       EMBEDDING_DEVICE: cpu
-      BUILD_COMMIT: bd12667
+      # shown by /status; set it when building: BUILD_COMMIT=$(git describe --always --dirty) docker compose ... up --build
+      BUILD_COMMIT: ${BUILD_COMMIT:-unknown}
     volumes:
       - models:/home/app/.cache/huggingface
       - "C:/Om/Codes/RAG/data:/app/data:ro"

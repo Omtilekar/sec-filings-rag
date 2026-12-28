@@ -85,7 +85,7 @@ def main() -> int:
                 out = handle_query(question, max_length=settings.input_guard_max_length, generator=deps.generator,
                                    gazetteer=deps.gazetteer, registry=deps.registry, xbrl_index=deps.xbrl_index,
                                    scope_policy=deps.scope_policy, concept_resolver=deps.concept_resolver,
-                                   ratio_calculator=deps.ratio_calculator)
+                                   ratio_calculator=deps.ratio_calculator, analytics=deps.analytics)
             except GenerationError as exc:
                 print(f"No answer model: {exc}")
                 continue

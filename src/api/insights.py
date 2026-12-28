@@ -16,7 +16,9 @@ from pathlib import Path
 from src.generation.citations import parse_citations
 from src.eval.citation_integrity import detect_citation_attempts
 from src.guards.output import check_structured_numeric_output
-from src.api.service import REVENUE_TAGS
+from src.api.analytics import parse, years_in
+from src.router.understanding import normalize_query
+from src.sql.annual_facts import METRICS, Metric
 
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS = ROOT / "results"
@@ -199,10 +201,9 @@ def verify_claims(body: dict | None, deps=None) -> dict:
                 if index is not None and citation:
                     tag = point.get("tag") or chart.get("metric", "Revenues")
                     try:
-                        result = index.lookup(cik=int(series["cik"]), fiscal_year=int(year), tag=tag)
-                        if getattr(result, "outcome", None) != "found" and tag == "Revenues":
-                            result = index.lookup(cik=int(series["cik"]), fiscal_year=int(year), tag="RevenueFromContractWithCustomerExcludingAssessedTax")
-                        status = "verified_exact_fact" if getattr(result, "outcome", None) == "found" and getattr(result, "value", None) == value and getattr(result, "adsh", None) == citation else "fact_mismatch"
+                        metric = next((m for m in METRICS if tag in m.tags or series.get("metric") in m.tags), Metric(tag, tag, "", (tag,)))
+                        exact = _exact_point(deps, cik=int(series["cik"]), year=int(year), metric=metric)
+                        status = "verified_exact_fact" if exact is not None and (exact["value"], exact["citation"]) == (value, citation) else "fact_mismatch"
                     except (TypeError, ValueError, AttributeError):
                         status = "fact_unavailable"
                 if status not in {"verified_exact_fact", "citation_present"}:
@@ -281,170 +282,111 @@ def compare_xbrl(body: dict | None, deps=None) -> dict:
     }
 
 
-_CHART_INTENT_RE = re.compile(r"\b(?:bar\s+chart|chart|plot|graph|visuali[sz]e)\b", re.I)
-_CHART_COMPARISON_RE = re.compile(r"\b(?:vs\.?|versus|compare|between|against)\b", re.I)
-_YEAR_RANGE_RE = re.compile(r"\b((?:19|20)\d{2})\s*(?:to|through|until|-)\s*((?:19|20)\d{2})\b", re.I)
-_CHART_TAGS = (
-    (re.compile(r"\b(?:revenue|revenues|sales)\b", re.I), "Revenues"),
-    (re.compile(r"\boperating\s+(?:income|profit)\b", re.I), "OperatingIncomeLoss"),
-    (re.compile(r"\b(?:net income|net earnings)\b", re.I), "NetIncomeLoss"),
-    (re.compile(r"\b(?:total\s+)?assets\b", re.I), "Assets"),
-    (re.compile(r"\b(?:total\s+)?liabilities\b", re.I), "Liabilities"),
-    (re.compile(r"\b(?:cash|cash and cash equivalents)\b", re.I), "CashAndCashEquivalentsAtCarryingValue"),
-)
+MAX_CHART_COMPANIES, MAX_CHART_YEARS, MAX_CHART_METRICS = 6, 12, 4
+_CHART_NOUN = r"(?:bar\s+|line\s+)?(?:charts?|graphs?|plots?)"
+# A request to draw something. "The graph on page 40 of Apple's 10-K" and "plot of land" are questions about a filing, not requests.
+_CHART_INTENT_RE = re.compile(
+    rf"\b(?:prepare|create|generate|make|draw|build|produce|show|give|display|provide|need|want|render)\b(?:\s+(?!in\b|from\b|the\b)[\w'-]+){{0,4}}?\s+{_CHART_NOUN}\b"
+    rf"|^\s*(?:please\s+|(?:can|could)\s+you\s+(?:please\s+)?)?(?:chart|plot|graph|visuali[sz]e)\b|\b(?:as|in|with)\s+an?\s+(?:simple\s+)?{_CHART_NOUN}\b"
+    r"|\b(?:bar|line)\s+chart\s+(?:of|for|comparing|showing)\b|\band\s+(?:chart|plot|graph|visuali[sz]e)\b", re.I)
+# A question about a chart drawn earlier. Requests are independent, so there is no earlier chart to look at.
+_CHART_FOLLOW_UP_RE = re.compile(r"\b(?:the|this|that)\s+(?:[\w'-]+\s+){0,5}?chart\b|\bchart\s+values?\b", re.I)
+_FILING_RE = re.compile(r"\b(?:10-?[kq]|filings?|annual\s+report|items?\s+\d|md\s*&\s*a|page|performance\s+graph)\b", re.I)
 
 
-def _chart_years(question: str, understanding) -> list[int]:
-    match = _YEAR_RANGE_RE.search(question)
-    if match:
-        start, end = int(match.group(1)), int(match.group(2))
-        step = 1 if end >= start else -1
-        return list(range(start, end + step, step))
-    values = getattr(understanding, "fiscal_years", ()) if understanding is not None else ()
-    return sorted({int(value) for value in values})
-
-
-def _chart_metrics(question: str) -> list[str]:
-    return list(dict.fromkeys(tag for pattern, tag in _CHART_TAGS if pattern.search(question)))
-
-
-def _chart_companies(question: str, understanding, gazetteer=None) -> list[int]:
-    """Keep only registrants explicitly mentioned by the user.
-
-    The authoritative understanding can contain resolver candidates from
-    neighboring names. For a chart, those candidates must never become extra
-    plotted series.
-    """
-    out: list[int] = []
-    words = set(re.findall(r"[a-z0-9]+", question.casefold()))
-    if gazetteer is not None and hasattr(gazetteer, "entries"):
-        ignored = {"inc", "corp", "corporation", "co", "company", "ltd", "limited", "the", "and"}
-        for name, cik in gazetteer.entries():
-            name_words = [word for word in re.findall(r"[a-z0-9]+", str(name).casefold()) if word not in ignored]
-            if name_words and any(word in words for word in name_words):
-                if int(cik) not in out:
-                    out.append(int(cik))
-        if out:
-            return out
-    for mention in getattr(understanding, "company_mentions", ()) or ():
-        mention_words = [word for word in re.findall(r"[a-z0-9]+", str(getattr(mention, "name", "")).casefold())
-                         if word not in {"inc", "corp", "corporation", "co", "company", "ltd", "limited"}]
-        if mention_words and not any(word in words for word in mention_words):
-            continue
-        for cik in getattr(mention, "ciks", ()) or ():
-            if int(cik) not in out:
-                out.append(int(cik))
-    if out:
-        return out
-    return list(dict.fromkeys(int(value) for value in getattr(understanding, "resolved_ciks", ()) or ()))
-
-
-def _chart_lookup(index, *, cik: int, year: int, tag: str):
-    tags = REVENUE_TAGS if tag == "Revenues" else (tag,)
-    for candidate in tags:
+def _exact_point(deps, *, cik: int, year: int, metric: Metric) -> dict | None:
+    """The reported figure for one bar, or None. Uses the 10-K fact store when the deployment has one, else the exact-fact index."""
+    store = getattr(getattr(deps, "analytics", None), "store", None)
+    if store is not None:
+        fact = store.annual(cik, year, metric)
+        return None if fact is None else {"company": fact.company, "value": fact.value, "unit": fact.unit, "citation": fact.adsh, "tag": fact.tag}
+    for tag in metric.tags:
         try:
-            result = index.lookup(cik=cik, fiscal_year=year, tag=candidate)
+            result = deps.xbrl_index.lookup(cik=cik, fiscal_year=year, tag=tag)
         except Exception:  # noqa: BLE001 - preserve an unavailable point
             continue
         if getattr(result, "outcome", None) == "found" and check_structured_numeric_output(result).allowed:
-            return result, candidate
-    return None, tag
+            return {"company": result.company, "value": result.value, "unit": result.unit, "citation": result.adsh, "tag": tag}
+    return None
+
+
+def _no_chart(code: str, answer: str) -> dict:
+    return {"status": "rejected", "reason_code": code, "answer": answer, "citations": [], "chart": None}
 
 
 def chart_xbrl(question: str, deps=None) -> dict | None:
     """Turn an explicit chart request into exact XBRL points.
 
-    Returns None for ordinary questions so the legacy query path remains
+    Returns None for ordinary questions so the normal query path remains
     unchanged. Chart requests never call retrieval or a generation provider.
     Missing company/year tuples are returned as null values, never zero-filled
-    or interpolated.
+    or interpolated. The caller runs the input guard first.
     """
-    if not isinstance(question, str) or not _CHART_INTENT_RE.search(question):
+    if not isinstance(question, str):
         return None
-    policy = getattr(deps, "scope_policy", None) if deps is not None else None
+    if not re.search(r"\b(?:charts?|graphs?|plots?|visuali[sz]e)\b", question, re.I):
+        return None
+    policy = getattr(deps, "scope_policy", None)
     understanding = policy.understanding(question) if policy is not None and hasattr(policy, "understanding") else None
-    ciks = _chart_companies(question, understanding, getattr(deps, "gazetteer", None))
-    years = _chart_years(question, understanding)
-    metrics = _chart_metrics(question)
+    plan = parse(question, understanding)   # plan.text has company names masked: Chart Industries is not a chart
+    asks = bool(_CHART_INTENT_RE.search(plan.text))
+    if not asks and not (_CHART_FOLLOW_UP_RE.search(plan.text) and not _FILING_RE.search(plan.text)):
+        return None
+    ciks, metrics = list(plan.ciks), list(plan.metrics)
+    years = list(years_in(normalize_query(question).casefold()) or sorted({int(y) for y in getattr(understanding, "fiscal_years", ()) or ()}))
+    if not asks:
+        if ciks and metrics and years and plan.understood:
+            return None   # complete on its own: answered as a figure question
+        return _no_chart("chart_context_required", "Each question is answered on its own, so an earlier chart is not available here. Name the companies, the figure and the fiscal "
+                         "years to get the exact values with their accession numbers. Every bar is a figure reported in a 10-K, never an estimate; a year without an exact "
+                         "figure is left empty, not drawn as zero.")
+    if plan.ratios or plan.quarters or plan.ops & {"cagr", "growth"}:
+        return None   # calculated figures are answered as text with their formula
+    analytics = getattr(deps, "analytics", None)
+    if analytics is not None:
+        checked = analytics.answer(question, understanding)
+        if checked is not None and checked.status == "rejected":
+            return _no_chart(checked.reason_code, checked.answer)
+        if checked is None:
+            return _no_chart("chart_scope_incomplete", "This chart request was not fully understood. A chart needs named SEC companies, fiscal years and one or more of: "
+                             + ", ".join(m.label for m in METRICS) + ". Products, segments and other figures cannot be charted.")
     if not ciks or not years or not metrics:
-        return {
-            "status": "rejected",
-            "reason_code": "chart_scope_incomplete",
-            "answer": "A chart needs recognized SEC companies, one metric, and at least one fiscal year.",
-            "citations": [],
-            "chart": None,
-        }
-    if _CHART_COMPARISON_RE.search(question) and len(ciks) < 2:
-        return {
-            "status": "rejected",
-            "reason_code": "chart_company_required",
-            "answer": "I could not resolve two SEC companies for that comparison. Use company names or CIKs from the SEC corpus.",
-            "citations": [],
-            "chart": None,
-        }
-    if len(ciks) > 6 or len(years) > 12:
-        return {
-            "status": "rejected",
-            "reason_code": "chart_scope_too_large",
-            "answer": "The chart is limited to 6 companies and 12 fiscal years per request.",
-            "citations": [],
-            "chart": None,
-        }
-    index = getattr(deps, "xbrl_index", None) if deps is not None else None
-    if index is None:
-        return {
-            "status": "rejected",
-            "reason_code": "chart_data_unavailable",
-            "answer": "The structured SEC facts index is not available in this deployment.",
-            "citations": [],
-            "chart": None,
-        }
-    if len(metrics) > 4:
-        return {
-            "status": "rejected", "reason_code": "chart_metric_limit",
-            "answer": "A chart can contain at most four requested metrics.", "citations": [], "chart": None,
-        }
-    points = []
-    citations = []
-    series = []
+        return _no_chart("chart_scope_incomplete", "A chart needs recognized SEC companies, at least one figure such as revenue, and at least one fiscal year.")
+    if len(ciks) > MAX_CHART_COMPANIES or len(years) > MAX_CHART_YEARS:
+        return _no_chart("chart_scope_too_large", f"The chart is limited to {MAX_CHART_COMPANIES} companies and {MAX_CHART_YEARS} fiscal years per request.")
+    if len(metrics) > MAX_CHART_METRICS:
+        return _no_chart("chart_metric_limit", f"A chart can contain at most {MAX_CHART_METRICS} requested figures.")
+    if analytics is None and getattr(deps, "xbrl_index", None) is None:
+        return _no_chart("chart_data_unavailable", "The structured SEC facts index is not available in this deployment.")
+    series, citations, missing = [], [], []
+    names = {cik: f"CIK {cik}" for cik in ciks}
     for cik in ciks:
-        for tag in metrics:
-            rows = []
-            company = f"CIK {cik}"
+        for metric in metrics:
+            values = []
             for year in years:
-                result, used_tag = _chart_lookup(index, cik=cik, year=year, tag=tag)
-                if result is not None:
-                    company = result.company or company
-                    citation = result.adsh
-                    if citation and citation not in citations:
-                        citations.append(citation)
-                    point = {"year": year, "value": result.value, "unit": result.unit,
-                             "citation": citation, "tag": used_tag}
-                else:
-                    point = {"year": year, "value": None, "unit": None, "citation": None, "tag": used_tag}
-                rows.append(point)
-            series_name = company if len(metrics) == 1 else f"{company} — {tag}"
-            series.append({"name": series_name, "company": company, "cik": cik, "metric": tag, "values": rows})
-            points.extend({**point, "cik": cik, "company": company, "metric": tag} for point in rows)
-    found = [point for point in points if point["value"] is not None]
-    if not found:
-        return {
-            "status": "rejected",
-            "reason_code": "chart_data_unavailable",
-            "answer": f"No exact facts were found for the requested metrics and years.",
-            "citations": [],
-            "chart": None,
-        }
-    missing = sum(point["value"] is None for point in points)
-    note = "Exact XBRL facts only; missing points are not estimated."
-    if missing:
-        note += f" {missing} requested point(s) were unavailable in the current index."
-    metric_label = ", ".join(metrics)
+                point = _exact_point(deps, cik=cik, year=year, metric=metric)
+                if point is None:
+                    missing.append((cik, metric.label, year))
+                    values.append({"year": year, "value": None, "unit": None, "citation": None, "tag": metric.tags[0]})
+                    continue
+                names[cik] = point.pop("company") or names[cik]
+                citations.append(point["citation"])
+                values.append({"year": year, **point})
+            series.append({"cik": cik, "metric": metric.tags[0], "label": metric.label, "values": values})
+    if not citations:
+        return _no_chart("chart_data_unavailable", "No exact facts were found for the requested figures and years.")
+    for one in series:
+        one["company"] = names[one["cik"]]
+        one["name"] = one["company"] if len(metrics) == 1 else f"{one['company']} — {one['label']}"
+    note = "Exact figures from each year's 10-K, in USD. Missing points are not estimated. "
+    note += ("Missing: " + "; ".join(f"{names[cik]} {label} {year}" for cik, label, year in missing) + ".") if missing else "No year is missing."
+    label = ", ".join(m.label for m in metrics)
+    span = str(years[0]) if len(years) == 1 else f"{years[0]}-{years[-1]}"
+    answer = f"Bar chart of {label}, {', '.join(names.values())}, fiscal {span}. {note}"
+    if analytics is not None:
+        answer += "\n\n" + checked.answer
     return {
-        "status": "answered",
-        "reason_code": None,
-        "answer": f"Prepared an exact SEC XBRL bar chart for {metric_label} across {len(ciks)} compan{'y' if len(ciks) == 1 else 'ies'} and {len(years)} fiscal years. {note}",
-        "citations": citations,
-        "chart": {"type": "bar", "title": f"{metric_label} by company and fiscal year", "metric": metrics[0], "metrics": metrics, "years": years,
-                  "series": series, "note": note},
+        "status": "answered", "reason_code": None, "answer": answer, "citations": list(dict.fromkeys(citations)),
+        "chart": {"type": "bar", "title": f"{label[0].upper()}{label[1:]} by company and fiscal year", "metric": metrics[0].tags[0], "metrics": [m.tags[0] for m in metrics],
+                  "years": years, "series": series, "note": note},
     }

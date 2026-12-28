@@ -74,7 +74,7 @@ def run(questions: list[dict], out: Path) -> None:
                     r = handle_query(q["question_text"], max_length=settings.input_guard_max_length, generator=deps.generator,
                                      gazetteer=deps.gazetteer, registry=deps.registry, xbrl_index=deps.xbrl_index,
                                      scope_policy=deps.scope_policy, concept_resolver=deps.concept_resolver,
-                                     ratio_calculator=deps.ratio_calculator)
+                                     ratio_calculator=deps.ratio_calculator, analytics=deps.analytics)
                     row.update(status=r.status, reason_code=r.reason_code, answer=r.answer, citations=list(r.citations or []))
                 except GenerationError as exc:
                     row["reason_code"] = f"GenerationError: {exc}"

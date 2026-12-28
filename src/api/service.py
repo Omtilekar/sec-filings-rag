@@ -46,8 +46,8 @@ from dataclasses import dataclass, field, replace
 import numbers
 import re
 
+from src.api.analytics import FigureAnalytics
 from src.api.period_intent import classify_period
-from src.api.calculation_intent import calculation_request
 from src.api.scope import ACTION_REFUSE, REASON_COMPANY_AMBIGUOUS, REASON_COMPANY_REQUIRED, ScopePolicy
 from src.generation.minimal import (
     CONTEXT_GUARD_ABSTENTION_MESSAGE, GENERATION_FAILURE_ABSTENTION_MESSAGE, NO_EVIDENCE_ABSTENTION_MESSAGE, OUTPUT_GUARD_ABSTENTION_MESSAGE,
@@ -70,318 +70,6 @@ REASON_NO_EVIDENCE = "scope_no_evidence"
 REASON_GENERATION_FAILED = "generation_failed"          # B7n: provider called, no usable final answer (post-provider; additive)
 REASON_ANSWER_UNCITED = "answer_uncited"                # usable prose with zero citations is an abstention, never a sourced answer
 OUTPUT_POLICY_DEFAULT, OUTPUT_POLICY_WORKBENCH = "default", "workbench_v1"
-REVENUE_TAGS = (
-    "Revenues",
-    "RevenueFromContractWithCustomerExcludingAssessedTax",
-    "SalesRevenueNet",
-    "RevenueFromContractWithCustomerIncludingAssessedTax",
-    "SalesRevenueGoodsNet",
-)
-
-
-_YEAR_RE = re.compile(r"\b((?:19|20)\d{2})\b")
-_DECLINE_ANSWER_RE = re.compile(
-    r"^\s*(?:i\s+)?(?:cannot|can't|could not|unable to|not possible|no information|no evidence)\b",
-    re.IGNORECASE,
-)
-_ACCESSION_RE = re.compile(r"\b\d{10}-\d{2}-\d{6}\b")
-
-
-def split_question_parts(question: str) -> list[str]:
-    """Split a simple factual-plus-narrative request without splitting prose."""
-    if not isinstance(question, str):
-        return []
-    match = re.match(r"^(.+?)(?:,|\?)\s*(?:and\s+)?(?:also\s+explain\s+|and\s+)?(?:the\s+)?(?:what\s+)?(risks?\b.+)$", question.strip(), re.I | re.S)
-    if not match:
-        return [question.strip()] if question.strip() else []
-    left, right = match.group(1).strip(), match.group(2).strip()
-    if not re.search(r"\b(?:revenue|revenues|assets|liabilities|income|nets+income|sales)\b", left, re.I):
-        return [question.strip()]
-    owner = re.search(r"(?:what\s+was|how\s+much\s+was|report)\s+(.+?)\s+(?:revenue|revenues|assets|liabilities|income|net\s+income|sales)\b", left, re.I)
-    subject = re.sub(r"\b(?:19|20)\d{2}\b", "", owner.group(1).strip()) if owner else ""
-    subject = re.sub(r"['’]s$", "", subject.strip(), flags=re.I)
-    second = (f"What risks did {subject}'s filing disclose in " + re.sub(r"^risks?\s+(?:were\s+)?(?:disclosed\s+)?in\s+", "", right, flags=re.I)
-              if subject and re.match(r"risks?\b", right, re.I) else right)
-    return [left.rstrip("? ") + "?", second.rstrip("? ") + "?"]
-
-
-def _try_accession_route(question: str, *, xbrl_con=None) -> QueryOutcome | None:
-    """Answer an explicit accession request from facts + submissions only."""
-    if xbrl_con is None:
-        return None
-    match = _ACCESSION_RE.search(normalize_query(question))
-    if not match:
-        return None
-    low = question.casefold()
-    requested = []
-    for phrase, tag in (("revenue", "Revenues"), ("revenues", "Revenues"), ("sales", "Revenues"),
-                        ("net income", "NetIncomeLoss"), ("netincomeloss", "NetIncomeLoss"),
-                        ("assets", "Assets"), ("liabilities", "Liabilities"),
-                        ("operating income", "OperatingIncomeLoss"), ("operatingincomeloss", "OperatingIncomeLoss")):
-        if phrase in low and tag not in requested:
-            requested.append(tag)
-    if "Revenues" in requested:
-        requested.extend(tag for tag in REVENUE_TAGS[1:] if tag not in requested)
-    if not requested:
-        requested = list(REVENUE_TAGS[:1])
-    placeholders = ", ".join("?" for _ in requested)
-    sql = f"""
-        SELECT f.tag, f.version, f.ddate, f.qtrs, f.uom, f.value, f.adsh,
-               f.cik, f.company, s.form, s.filed, s.period
-        FROM facts f LEFT JOIN submissions s ON s.adsh = f.adsh
-        WHERE f.adsh = ? AND f.tag IN ({placeholders})
-          AND (f.coreg IS NULL OR f.coreg = '')
-          AND (f.segments IS NULL OR f.segments = '')
-        ORDER BY f.tag, f.ddate, f.qtrs
-    """
-    try:
-        rows = xbrl_con.execute(sql, [match.group(0), *requested]).fetchall()
-    except Exception:  # noqa: BLE001 - an unavailable optional structured store falls through
-        return None
-    if not rows:
-        return QueryOutcome(status="rejected", answer=None, citations=[], route=None,
-                            reason_code=REASON_NO_EVIDENCE, scope="structured_accession_not_found")
-    lines = [f"Accession {match.group(0)} structured facts:"]
-    for tag, version, ddate, qtrs, uom, value, adsh, cik, company, form, filed, period in rows:
-        lines.append(f"{company} (CIK {cik}) {tag} = {value:,.0f} {uom}; ddate={ddate}; qtrs={qtrs}; version={version}; form={form}; filed={filed}; period={period}.")
-    return QueryOutcome(status="answered", answer=" ".join(lines), citations=[match.group(0)],
-                        route=ROUTE_STRUCTURED_XBRL, reason_code=None, scope="structured_accession")
-
-
-def _try_submission_route(question: str, *, xbrl_con=None, ciks=()) -> QueryOutcome | None:
-    if xbrl_con is None or not re.search(r"\b(?:filing dates?|filed|reporting periods?|period)\b", question, re.I):
-        return None
-    years = sorted({int(value) for value in _YEAR_RE.findall(normalize_query(question))})
-    if not ciks or not years:
-        return None
-    placeholders = ", ".join("?" for _ in ciks)
-    try:
-        rows = xbrl_con.execute(
-            f"SELECT adsh, cik, name, form, filed, period, fiscal_year FROM submissions WHERE cik IN ({placeholders}) AND form='10-K' AND fiscal_year BETWEEN ? AND ? ORDER BY cik, fiscal_year, filed",
-            [*map(int, ciks), years[0], years[-1]],
-        ).fetchall()
-    except Exception:  # noqa: BLE001
-        return None
-    if not rows:
-        return None
-    lines = ["SEC 10-K submissions:"]
-    citations = []
-    for adsh, cik, name, form, filed, period, fiscal_year in rows:
-        lines.append(f"{name} (CIK {cik}) fiscal year {fiscal_year}: filed={filed}; period={period}; form={form}.")
-        if adsh not in citations:
-            citations.append(adsh)
-    return QueryOutcome(status="answered", answer=" ".join(lines), citations=citations,
-                        route=ROUTE_STRUCTURED_XBRL, reason_code=None, scope="structured_submissions")
-
-
-def _try_qtrs_route(question: str, *, xbrl_con=None, ciks=(), years=()) -> QueryOutcome | None:
-    if xbrl_con is None or not re.search(r"\bqtrs?\s*=\s*[14]\b|\bq\s*1\b|quarter", question, re.I) or not ciks or not years:
-        return None
-    tags = REVENUE_TAGS if re.search(r"revenue|sales", question, re.I) else ("OperatingIncomeLoss", "NetIncomeLoss", "Assets")
-    rows = []
-    try:
-        for cik in ciks:
-            for year in years:
-                placeholders = ", ".join("?" for _ in tags)
-                rows.extend(xbrl_con.execute(
-                    f"SELECT tag, ddate, qtrs, uom, value, adsh, cik, company FROM facts WHERE cik=? AND fiscal_year=? AND tag IN ({placeholders}) AND qtrs IN (0,1,4) AND (coreg IS NULL OR coreg='') AND (segments IS NULL OR segments='') ORDER BY tag, qtrs",
-                    [int(cik), int(year), *tags],
-                ).fetchall())
-    except Exception:  # noqa: BLE001
-        return None
-    if not rows:
-        return None
-    lines = ["Exact XBRL facts by quarter count:"]
-    citations = []
-    for tag, ddate, qtrs, uom, value, adsh, cik, company in rows:
-        lines.append(f"{company} (CIK {cik}) {tag}: {value:,.0f} {uom}; ddate={ddate}; qtrs={qtrs}; accession={adsh}.")
-        if adsh not in citations:
-            citations.append(adsh)
-    return QueryOutcome(status="answered", answer=" ".join(lines), citations=citations,
-                        route=ROUTE_STRUCTURED_XBRL, reason_code=None, scope="structured_qtrs")
-
-
-def _derived_years(question: str, understanding) -> list[int]:
-    years = set(getattr(understanding, "fiscal_years", ()) or ())
-    years.update(getattr(understanding, "unqualified_years", ()) or ())
-    years.update(getattr(understanding, "filing_years", ()) or ())
-    found = [int(value) for value in _YEAR_RE.findall(normalize_query(question))]
-    years.update(found)
-    return sorted(years)
-
-
-def _derived_fact(index, *, cik: int, fiscal_year: int, tags):
-    tags = (tags,) if isinstance(tags, str) else tuple(tags)
-    for tag in tags:
-        try:
-            result = index.lookup(cik=cik, fiscal_year=fiscal_year, tag=tag)
-        except Exception:  # noqa: BLE001 - a missing operand is a user-visible missing fact
-            continue
-        if getattr(result, "outcome", None) == "found" and check_structured_numeric_output(result).allowed:
-            return result
-    return None
-
-
-def _try_derived_route(question: str, *, scope_policy: ScopePolicy, xbrl_index: XbrlFactIndex) -> QueryOutcome | None:
-    """Compute bounded analytics from exact XBRL operands.
-
-    This route deliberately handles only formulas whose operands are explicit
-    XBRL facts. It returns None for ordinary questions so the existing routes
-    remain responsible for narrative retrieval.
-    """
-    understanding = scope_policy.understanding(question)
-    if understanding is None:
-        return None
-    low = normalize_query(question).casefold()
-    ciks = list(getattr(understanding, "resolved_ciks", ()) or ())
-    if not ciks:
-        ciks = [int(value) for value in re.findall(r"\bcik\s*(?:no\.?|number|#|:)?\s*0*(\d{1,10})\b", low)]
-    years = _derived_years(question, understanding)
-    # Derived analytics must not become a back door around the authoritative
-    # identity and period contracts.  In particular, a disabled scope guard is
-    # only a test/debug switch; it must not make an unknown or conflicting CIK
-    # safe to answer from a guessed company.
-    explicit_ciks = {int(value) for value in re.findall(r"\bcik\s*(?:no\.?|number|#|:)?\s*0*(\d{1,10})\b", low)}
-    if any(getattr(ambiguity, "code", "").startswith(("unknown_", "ambiguous_", "overlapping_", "conflicting_"))
-           for ambiguity in getattr(understanding, "ambiguities", ())) and not explicit_ciks:
-        return None
-    mentioned_ciks = {cik for mention in getattr(understanding, "company_mentions", ())
-                      for cik in getattr(mention, "ciks", ())}
-    if explicit_ciks and mentioned_ciks and explicit_ciks.isdisjoint(mentioned_ciks):
-        return None
-    period = classify_period(question, understanding)
-    if period.kind in {"subannual", "calendar_annual", "filing_date"}:
-        return None
-    if re.search(r"\bas\s+of\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}[^.?!]{0,12}\b(?:19|20)\d{2}\b|\b\d{1,2}/\d{1,2}/(?:19|20)\d{2}\b", low):
-        return None
-    structured_signal = any(word in low for word in ("revenue", "revenues", "sales", "assets", "liabilities",
-                                                     "net income", "operating income", "operating margin", "profit margin"))
-    analytic_signal = calculation_request(question) or any(word in low for word in (
-        "margin", "cagr", "growth", "ratio", "percentage", "calculate", "formula", "compare", "rank", "higher", "difference",
-    ))
-    explicit_fact_signal = "xbrl" in low or "exact fact" in low or bool(re.search(r"\bcik\s*(?:no\.?|number|#|:)?\s*\d", low))
-    if not analytic_signal and not explicit_fact_signal and not (structured_signal and (len(ciks) > 1 or len(years) > 1)):
-        return None
-    if not ciks:
-        return None
-    if any(year < SUPPORTED_FISCAL_YEAR_MIN or year > SUPPORTED_FISCAL_YEAR_MAX for year in years):
-        return QueryOutcome(status="rejected", answer=None, citations=[], route=None,
-                            reason_code="scope_fiscal_year_unsupported", scope="refused_scope_fiscal_year_unsupported")
-    if len(years) < 1:
-        return None
-    citations: list[str] = []
-    lines: list[str] = []
-
-    def add_citation(result):
-        if result is not None and getattr(result, "adsh", None) and result.adsh not in citations:
-            citations.append(result.adsh)
-
-    # CAGR is defined over the first and last requested year.
-    if "annual fact" in low and "point-in-time" in low:
-        lines.append("An annual duration fact uses qtrs=4 for a full fiscal year; an Assets balance-sheet fact is point-in-time and uses qtrs=0 at the reporting date. They are different XBRL period types and must not be compared as the same kind of measurement.")
-        for cik in ciks:
-            year = years[-1]
-            for tag in ("Revenues", "Assets"):
-                result = _derived_fact(xbrl_index, cik=cik, fiscal_year=year, tags=REVENUE_TAGS if tag == "Revenues" else (tag,))
-                if result is not None:
-                    lines.append(f"{result.company or f'CIK {cik}'} {result.tag} in {year}: {result.value:,.0f} {result.unit}; accession {result.adsh}.")
-                    add_citation(result)
-    # CAGR is defined over the first and last requested year.
-    elif "cagr" in low:
-        if len(years) < 2:
-            return None
-        start, end = years[0], years[-1]
-        for cik in ciks:
-            first = _derived_fact(xbrl_index, cik=cik, fiscal_year=start,
-                                  tags=REVENUE_TAGS)
-            last = _derived_fact(xbrl_index, cik=cik, fiscal_year=end,
-                                 tags=REVENUE_TAGS)
-            if first is None or last is None or first.value <= 0:
-                lines.append(f"CIK {cik}: revenue CAGR unavailable because an exact endpoint fact is missing.")
-                continue
-            value = ((last.value / first.value) ** (1 / (end - start)) - 1) * 100
-            company = last.company or first.company or f"CIK {cik}"
-            lines.append(f"{company} revenue CAGR ({start}-{end}) = (({last.value:,.0f} / {first.value:,.0f})^(1/{end - start}) - 1) = {value:.2f}%.")
-            add_citation(first); add_citation(last)
-    elif "margin" in low or "as a percentage of" in low or "to-assets" in low or "to assets" in low:
-        pairs = []
-        if "operating margin" in low:
-            pairs.append(("operating margin", ("OperatingIncomeLoss",), REVENUE_TAGS))
-        if "net margin" in low or "net profit margin" in low or "profit margin" in low:
-            pairs.append(("net margin", ("NetIncomeLoss",), REVENUE_TAGS))
-        if "liabilities" in low and "asset" in low:
-            pairs.append(("liabilities-to-assets", ("Liabilities",), ("Assets",)))
-        if "research" in low or "r&d" in low:
-            pairs.append(("R&D share of revenue", ("ResearchAndDevelopmentExpense",), REVENUE_TAGS))
-        if not pairs:
-            return None
-        for cik in ciks:
-            for year in years:
-                for label, numerator_tags, denominator_tags in pairs:
-                    numerator = _derived_fact(xbrl_index, cik=cik, fiscal_year=year, tags=numerator_tags)
-                    denominator = _derived_fact(xbrl_index, cik=cik, fiscal_year=year, tags=denominator_tags)
-                    if numerator is None or denominator is None or denominator.value == 0:
-                        lines.append(f"CIK {cik}, fiscal year {year}: {label} unavailable because an exact operand is missing.")
-                        continue
-                    value = numerator.value / denominator.value * 100
-                    company = numerator.company or denominator.company or f"CIK {cik}"
-                    lines.append(f"{company} {label} in {year} = {numerator.value:,.0f} / {denominator.value:,.0f} = {value:.2f}%.")
-                    add_citation(numerator); add_citation(denominator)
-    elif "year-over-year" in low or "yoy" in low or "growth rate" in low or "percentage difference" in low:
-        if len(years) < 2:
-            return None
-        metric_tags = ("NetIncomeLoss",) if "net income" in low else REVENUE_TAGS
-        for cik in ciks:
-            for previous, current in zip(years, years[1:]):
-                old = _derived_fact(xbrl_index, cik=cik, fiscal_year=previous, tags=metric_tags)
-                new = _derived_fact(xbrl_index, cik=cik, fiscal_year=current, tags=metric_tags)
-                if old is None or new is None or old.value == 0:
-                    lines.append(f"CIK {cik}, {previous}-{current}: growth unavailable because an exact operand is missing.")
-                    continue
-                value = (new.value / old.value - 1) * 100
-                company = new.company or old.company or f"CIK {cik}"
-                lines.append(f"{company} {metric_tags[0]} growth from {previous} to {current} = ({new.value:,.0f} / {old.value:,.0f} - 1) = {value:.2f}%.")
-                add_citation(old); add_citation(new)
-    else:
-        metric_specs = []
-        if "revenue" in low or "sales" in low:
-            metric_specs.append(("revenue", REVENUE_TAGS))
-        if "total assets" in low or "assets" in low:
-            metric_specs.append(("assets", ("Assets",)))
-        if "total liabilities" in low or "liabilities" in low:
-            metric_specs.append(("liabilities", ("Liabilities",)))
-        if "net income" in low or "net earnings" in low:
-            metric_specs.append(("net income", ("NetIncomeLoss",)))
-        if "operating income" in low:
-            metric_specs.append(("operating income", ("OperatingIncomeLoss",)))
-        if not metric_specs:
-            return None
-        facts = []
-        for cik in ciks:
-            for year in years:
-                for label, tags in metric_specs:
-                    result = _derived_fact(xbrl_index, cik=cik, fiscal_year=year, tags=tags)
-                    if result is None:
-                        lines.append(f"CIK {cik}, fiscal year {year}: {label} unavailable because no exact fact was found.")
-                        continue
-                    facts.append((cik, year, label, result))
-                    lines.append(f"{result.company or f'CIK {cik}'} {label} in {year}: {result.value:,.0f} {result.unit} (tag {result.tag}).")
-                    add_citation(result)
-        if "difference" in low and len(ciks) >= 2 and years:
-            year = years[-1]
-            left = next((r.value for c, y, label, r in facts if c == ciks[0] and y == year and label == metric_specs[0][0]), None)
-            right = next((r.value for c, y, label, r in facts if c == ciks[1] and y == year and label == metric_specs[0][0]), None)
-            if left is not None and right is not None:
-                lines.append(f"Dollar difference in {metric_specs[0][0]} for {year}: {left:,.0f} - {right:,.0f} = {left - right:,.0f}.")
-        if "rank" in low or "which had higher" in low:
-            ranked = sorted(((r.value, r.company or f"CIK {c}", y, label) for c, y, label, r in facts), reverse=True)
-            if ranked:
-                lines.append("Ranking by requested value: " + "; ".join(f"{i}. {name} ({value:,.0f})" for i, (value, name, _y, _label) in enumerate(ranked, 1)) + ".")
-
-    if not lines:
-        return None
-    return QueryOutcome(status="answered", answer=" ".join(lines), citations=citations,
-                        route=ROUTE_STRUCTURED_XBRL, reason_code=None, scope="structured_xbrl_derived")
 
 
 @dataclass(frozen=True)
@@ -471,8 +159,7 @@ def _try_structured_xbrl_route(question: str, *, gazetteer: CompanyGazetteer, re
     scope = "structured_xbrl_concept_r2" if r2_used else "structured_xbrl"
     outcome = _structured_fact_outcome(xbrl_index, cik=cik, fiscal_year=fiscal_year, concept=concept, scope=scope)
     if outcome is None and company_resolver is not None and concept == "Revenues":
-        # Many filers use a different revenue concept. The answer names the
-        # tag actually used and never substitutes an estimate.
+        # Many filers (e.g. Costco) tag total revenue only under ASC 606; the answer names the tag actually used.
         outcome = _structured_fact_outcome(xbrl_index, cik=cik, fiscal_year=fiscal_year, scope=scope,
                                            concept="RevenueFromContractWithCustomerExcludingAssessedTax")
     return outcome
@@ -531,27 +218,13 @@ def handle_query(question, *, max_length: int, generator, gazetteer: CompanyGaze
                   scope_policy: ScopePolicy | None = None,
                   concept_resolver: ConceptResolver | None = None,
                   ratio_calculator: RatioCalculator | None = None,
-                  xbrl_con=None) -> QueryOutcome:
+                  analytics: FigureAnalytics | None = None) -> QueryOutcome:
     shadow: dict[str, str] = {}
     disabled = getattr(generator, "guards_disabled", frozenset())
-    accession = _try_accession_route(question, xbrl_con=xbrl_con)
-    if accession is not None:
-        return accession
-    if xbrl_con is not None and scope_policy is not None:
-        u = scope_policy.understanding(question)
-        submission = _try_submission_route(question, xbrl_con=xbrl_con,
-                                            ciks=getattr(u, "resolved_ciks", ()) if u is not None else ())
-        if submission is not None:
-            return submission
-        qtrs = _try_qtrs_route(question, xbrl_con=xbrl_con,
-                               ciks=getattr(u, "resolved_ciks", ()) if u is not None else (),
-                               years=_derived_years(question, u) if u is not None else ())
-        if qtrs is not None:
-            return qtrs
     outcome = _handle_query(question, max_length=max_length, generator=generator, gazetteer=gazetteer,
                             registry=registry, xbrl_index=xbrl_index, scope_policy=scope_policy,
                             concept_resolver=concept_resolver, guards_disabled=disabled, guard_shadow=shadow,
-                            ratio_calculator=ratio_calculator)
+                            ratio_calculator=ratio_calculator, analytics=analytics)
     understanding = (scope_policy.understanding(question) if scope_policy is not None and
                      isinstance(question, str) and question.strip() and len(question) <= max_length else None)
     notes = understanding.resolution_notes if understanding is not None else ()
@@ -561,7 +234,7 @@ def handle_query(question, *, max_length: int, generator, gazetteer: CompanyGaze
 
 
 def _handle_query(question, *, max_length, generator, gazetteer, registry, xbrl_index,
-                  scope_policy, concept_resolver, guards_disabled, guard_shadow, ratio_calculator=None, xbrl_con=None) -> QueryOutcome:
+                  scope_policy, concept_resolver, guards_disabled, guard_shadow, ratio_calculator=None, analytics=None) -> QueryOutcome:
     """The one live entry point composing Task 4.7's input guard, Task
     3.8's router, Task 3.10's structured lookup, and Task 1.7/4.8/4.9's
     dense generation pipeline (context/output guards already inside
@@ -584,22 +257,18 @@ def _handle_query(question, *, max_length, generator, gazetteer, registry, xbrl_
     # B6: ambiguity / comparison / multi-entity refusals precede BOTH routes, so the structured
     # route can never answer half of a comparison or pick a CIK for a shared company name.
     if scope_policy is not None:
-        early = scope_policy.precheck(question, ignore=frozenset({"calculation", "multi_value"}))
-        if early is not None:
-            return QueryOutcome(status="rejected", answer=None, citations=[], route=None,
-                                reason_code=early.reason_code, scope=early.label)
-        understanding_for_guard = scope_policy.understanding(question)
-        if (understanding_for_guard is not None and not getattr(understanding_for_guard, "company_mentions", ())
-                and re.search(r"\b(?:revenue|revenues|sales|assets|liabilities|income|earnings|margin|ratio|xbrl|fact)\b", question, re.I)
-                and not _ACCESSION_RE.search(question)
-                and not re.search(r"\bcik\s*(?:no\.?|number|#|:)?\s*0*\d{1,10}\b", question, re.I)):
-            return QueryOutcome(status="rejected", answer=None, citations=[], route=None,
-                                reason_code=REASON_COMPANY_REQUIRED, scope="scope_company_required")
-        derived = _try_derived_route(question, scope_policy=scope_policy, xbrl_index=xbrl_index)
-        if derived is not None:
-            return derived
         if ratio_calculator is not None and (ratio := _try_ratio_route(question, scope_policy, ratio_calculator)) is not None:
             return ratio
+        if analytics is not None:
+            found = analytics.answer(question, scope_policy.understanding(question))
+            if found is not None:
+                return _analytics_outcome(found)
+            if (parts := analytics.split(question, scope_policy.understanding)) is not None:
+                first, rest = _analytics_outcome(parts[0]), parts[1]
+                second = _handle_query(rest, max_length=max_length, generator=generator, gazetteer=gazetteer, registry=registry, xbrl_index=xbrl_index,
+                                       scope_policy=scope_policy, concept_resolver=concept_resolver, guards_disabled=guards_disabled,
+                                       guard_shadow=guard_shadow, ratio_calculator=ratio_calculator, analytics=analytics)
+                return _two_part_outcome(first, second)
         if any(g.split(".")[0] == "scope" for g in getattr(scope_policy, "guards_disabled", ())):
             guard_shadow.update(scope_policy.shadow_verdict(question))
         early = scope_policy.precheck(question)
@@ -669,6 +338,45 @@ def _handle_query(question, *, max_length, generator, gazetteer, registry, xbrl_
     return outcome
 
 
+def _analytics_outcome(found) -> QueryOutcome:
+    answered = found.status == "answered"
+    return QueryOutcome(status=found.status, answer=found.answer, citations=list(found.citations), route=ROUTE_STRUCTURED_XBRL if answered else None,
+                        reason_code=found.reason_code, scope=found.scope)
+
+
+_PART_REFUSED = {
+    "scope_not_in_corpus": "the text of that filing is not in the index",
+    REASON_NO_EVIDENCE: "no supporting passage was found",
+    REASON_ANSWER_UNCITED: "no answer with a citation could be produced",
+    REASON_GENERATION_FAILED: "the answer could not be generated",
+}
+
+
+def _two_part_outcome(first: QueryOutcome, second: QueryOutcome) -> QueryOutcome:
+    """Both halves of a two-part question, each with its own result. A refused half is named, never dropped."""
+    def body(part):
+        if part.status == "answered":
+            return part.answer
+        return "Not answered: " + (part.answer or _PART_REFUSED.get(part.reason_code, f"refused ({part.reason_code})") + ".")
+    done = [p for p in (first, second) if p.status == "answered"]
+    return QueryOutcome(status="answered" if done else "rejected", answer=f"Part 1\n{body(first)}\n\nPart 2\n{body(second)}",
+                        citations=list(dict.fromkeys(c for p in done for c in p.citations)), route=done[0].route if done else None,
+                        reason_code=None if done else first.reason_code, scope="two_part_complete" if len(done) == 2 else "two_part_partial")
+
+
+# An answer that only says the passages do not cover the question is a refusal, whatever it cites.
+_DECLINE = re.compile(r"^(?:based\s+(?:solely\s+|only\s+)?on\s+[^,.]{0,80},\s*)?(?:"
+                      r"(?:it\s+is\s+not\s+possible|i\s+(?:cannot|can't|am\s+unable))\s+to\b"
+                      r"|there\s+is\s+no\s+(?:information|evidence|mention|data)\b"
+                      r"|the\s+(?:supplied|provided|given)\s+(?:context|passages?|excerpts?|text)\s+(?:does|do)\s+not\s+(?:contain|include|provide|mention|state|specify|disclose)\b)", re.I)
+_TURN = re.compile(r"\b(?:however|but|although|though|nevertheless|instead)\b", re.I)
+
+
+def is_decline(answer: str) -> bool:
+    text = (answer or "").strip().lstrip("*# ")
+    return bool(_DECLINE.match(text)) and not _TURN.search(text)
+
+
 def workbench_outcome_kind(outcome: QueryOutcome) -> str:
     """B7u4 response type for the opt-in workbench: answered | generation_failed | abstained | no_evidence | rejected. Derived only from the outcome, never from text."""
     if outcome.status == "answered":
@@ -685,10 +393,10 @@ def _dense_outcome(result, *, scope: str, output_policy: str = OUTPUT_POLICY_DEF
         return QueryOutcome(status="rejected", answer=None, citations=[], route=None, reason_code=REASON_NO_EVIDENCE, scope="output_guard_rejected")
     if result.answer in (NO_EVIDENCE_ABSTENTION_MESSAGE, CONTEXT_GUARD_ABSTENTION_MESSAGE) and not result.citations:
         return QueryOutcome(status="rejected", answer=None, citations=[], route=None, reason_code=REASON_NO_EVIDENCE, scope="no_evidence_for_scope")
-    if isinstance(result.answer, str) and _DECLINE_ANSWER_RE.search(result.answer):
-        return QueryOutcome(status="rejected", answer=None, citations=[], route=None,
-                            reason_code=REASON_ANSWER_UNCITED, scope="declined_answer")
     if output_policy == OUTPUT_POLICY_WORKBENCH:
+        if is_decline(result.answer):
+            # the text stays: it says what is missing
+            return QueryOutcome(status="rejected", answer=result.answer, citations=[], route=None, reason_code=REASON_NO_EVIDENCE, scope="answer_declined")
         kind = classify_workbench_dense_answer(result.answer, result.citations)
         if kind == WORKBENCH_OUTCOME_GENERATION_FAILED:
             return QueryOutcome(status="rejected", answer=None, citations=[], route=None, reason_code=REASON_GENERATION_FAILED, scope="generation_failed")

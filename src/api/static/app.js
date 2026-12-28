@@ -19,6 +19,32 @@ function el(tag, { className, text, attrs } = {}) {
   return node;
 }
 
+/** Answer text, with pipe-table blocks drawn as tables. Everything is set as text, never as HTML. */
+function appendAnswer(parent, text) {
+  for (const block of text.split(/\n{2,}/)) {
+    const lines = block.split("\n");
+    if (lines.length < 3 || !/^\| ---/.test(lines[1]) || !lines.every((line) => line.startsWith("|"))) {
+      parent.appendChild(el("p", { className: "chat-msg-answer", text: block }));
+      continue;
+    }
+    const cells = (line) => line.slice(1, -1).split("|").map((cell) => cell.trim());
+    const table = el("table", { className: "dashboard-table" });
+    const addRow = (section, tag, line) => {
+      const row = el("tr");
+      cells(line).forEach((cell) => row.appendChild(el(tag, { text: cell, attrs: tag === "th" ? { scope: "col" } : {} })));
+      section.appendChild(row);
+    };
+    const head = el("thead");
+    const body = el("tbody");
+    addRow(head, "th", lines[0]);
+    lines.slice(2).forEach((line) => addRow(body, "td", line));
+    table.append(head, body);
+    const scroll = el("div", { className: "table-scroll", attrs: { tabindex: "0", role: "region", "aria-label": "Reported figures" } });
+    scroll.appendChild(table);
+    parent.appendChild(scroll);
+  }
+}
+
 /* ------------------------------------------------------------- theme --- */
 
 function initTheme() {
@@ -413,7 +439,7 @@ function initChat() {
     const answerText = data.answer || (data.status === "rejected"
       ? reasonGuidance(data.reason_code)
       : "No answer text was returned.");
-    bubble.appendChild(el("p", { className: "chat-msg-answer", text: answerText }));
+    appendAnswer(bubble, answerText);
 
     if (Array.isArray(data.citations) && data.citations.length > 0) {
       const list = el("ul", { className: "chat-msg-citations" });

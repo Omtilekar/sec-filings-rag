@@ -115,7 +115,7 @@ def run_questions(questions: list[dict], deps, output: Path) -> list[dict]:
                                        generator=deps.generator, gazetteer=deps.gazetteer, registry=deps.registry,
                                        xbrl_index=deps.xbrl_index, scope_policy=deps.scope_policy,
                                        concept_resolver=deps.concept_resolver,
-                                       ratio_calculator=getattr(deps, "ratio_calculator", None))
+                                       ratio_calculator=getattr(deps, "ratio_calculator", None), analytics=getattr(deps, "analytics", None))
                 u = deps.scope_policy.understanding(question["question_text"]) if deps.scope_policy is not None else None
                 row = {"question_id": question["question_id"], "category": question.get("category", ""),
                        "resolved_cik": u.resolved_ciks[0] if u and len(u.resolved_ciks) == 1 else None,

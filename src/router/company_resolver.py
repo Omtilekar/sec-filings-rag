@@ -16,6 +16,9 @@ _CAPITALISED = frozenset("january february march april may june july august sept
 # Ordinary question words (the identity guard's closed vocabulary): never a company on their own.
 _COMMON = GENERIC | SAFE | DENY | _CAPITALISED | frozenset(
     "compare versus vs during year form part note q1 q2 q3 q4 office finance professional design".split())
+# Instructions that open a request are not a company on their own ("Prepare" is not Repare, "SELECT" is not Select Medical);
+# "Select Energy Services" still is.
+_INSTRUCTIONS = frozenset("prepare create draw generate retrieve extract cite rank summarize select calculate compute display".split())
 # Everyday names that share no leading words with the registrant name: nickname -> normalized official name.
 _NICKNAMES = {
     "ibm": "international business machines", "ups": "united parcel service", "jp morgan": "jpmorgan chase",
@@ -79,7 +82,7 @@ def load_filer_names() -> tuple[tuple[int, str], ...]:
 
 
 def _common(key: str) -> bool:
-    return all(word in _COMMON or len(word) == 1 or word.isdigit() for word in key.split())
+    return key in _INSTRUCTIONS or all(word in _COMMON or len(word) == 1 or word.isdigit() for word in key.split())
 
 
 def _date(value: object) -> date | None:

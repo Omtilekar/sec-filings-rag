@@ -28,6 +28,7 @@ import threading
 
 import duckdb
 
+from src.api.analytics import FigureAnalytics
 from src.api.scope import DENSE_CORPUS_FISCAL_YEAR_WINDOW, ScopePolicy
 from src.config import Settings, get_settings, resolve_device
 from src.embeddings.bge import EMBEDDING_DIMENSION, MODEL_REVISION, load_model
@@ -57,6 +58,7 @@ from src.router.company_resolver import CompanyResolver, load_filer_names
 from src.router.understanding import QueryUnderstandingExtractor
 from src.security import RetrievalSecurityGuard
 from src.storage import get_storage
+from src.sql.annual_facts import AnnualFacts
 from src.sql.ratio_calculator import RatioCalculator
 from src.sql.xbrl_lookup import XbrlFactIndex
 from src.sql.xbrl_on_demand import OnDemandXbrlFactIndex
@@ -123,7 +125,9 @@ class ProductionDependencies:
                  xbrl_con, lancedb_table, retrieval_cache: ExactRetrievalCache | None = None,
                  retrieval_security_guard: RetrievalSecurityGuard | None = None,
                  dense_runtime: dict | None = None, scope_policy: ScopePolicy | None = None,
-                 concept_resolver: ConceptResolver | None = None, ratio_calculator: RatioCalculator | None = None):
+                 concept_resolver: ConceptResolver | None = None, ratio_calculator: RatioCalculator | None = None,
+                 analytics: FigureAnalytics | None = None):
+        self.analytics = analytics
         self.ratio_calculator = ratio_calculator
         self.scope_policy = scope_policy
         self.concept_resolver = concept_resolver
@@ -378,6 +382,7 @@ def build_production_dependencies(settings: Settings | None = None) -> Productio
         retrieval_security_guard=getattr(generator, "retrieval_security_guard", None),
         dense_runtime=dense_runtime,
         ratio_calculator=RatioCalculator(xbrl_con) if settings.ratio_calculator and filtering else None,
+        analytics=FigureAnalytics(AnnualFacts(xbrl_con), coverage=lambda: scope_policy.coverage_pairs) if settings.ratio_calculator and filtering else None,
     )
 
 
