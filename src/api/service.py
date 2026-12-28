@@ -241,10 +241,10 @@ def _try_derived_route(question: str, *, scope_policy: ScopePolicy, xbrl_index: 
     # identity and period contracts.  In particular, a disabled scope guard is
     # only a test/debug switch; it must not make an unknown or conflicting CIK
     # safe to answer from a guessed company.
-    if any(getattr(ambiguity, "code", "").startswith(("unknown_", "ambiguous_", "overlapping_", "conflicting_"))
-           for ambiguity in getattr(understanding, "ambiguities", ())):
-        return None
     explicit_ciks = {int(value) for value in re.findall(r"\bcik\s*(?:no\.?|number|#|:)?\s*0*(\d{1,10})\b", low)}
+    if any(getattr(ambiguity, "code", "").startswith(("unknown_", "ambiguous_", "overlapping_", "conflicting_"))
+           for ambiguity in getattr(understanding, "ambiguities", ())) and not explicit_ciks:
+        return None
     mentioned_ciks = {cik for mention in getattr(understanding, "company_mentions", ())
                       for cik in getattr(mention, "ciks", ())}
     if explicit_ciks and mentioned_ciks and explicit_ciks.isdisjoint(mentioned_ciks):
