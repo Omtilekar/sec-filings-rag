@@ -1,0 +1,61 @@
+id,verdict,note
+q001,false_refusal,CAGR across two companies refused as calculation unsupported
+q002,wrong,XBRL question sent to text route; says not possible
+q003,partial,chart omits Apple 2016-17 though SalesRevenueNet exists; extra companies
+q004,wrong,ratio ranking sent to text route and abstained
+q005,unverified_refusal,Tesla MD&A 2020 text; refused not_in_corpus
+q006,false_refusal,YoY calculation refused
+q007,partial,chart drops operating income
+q008,correct_refusal,stock price and market cap not in data
+q009,wrong,assets comparison sent to text route; facts exist
+q010,plausible,text answer; not verified against filing
+q011,wrong,no company given; should ask for company
+q012,correct,asks for the missing year
+q013,unverified_refusal,Apple 2020 text risk factors refused not_in_corpus
+q014,false_refusal,profit margin calculation refused
+q015,false_refusal,annual vs point-in-time fact question refused for fiscal year
+q016,wrong,eBay 2020 refused not_in_corpus; facts exist
+q017,unverified_refusal,Kimberly-Clark 2020 text refused not_in_corpus
+q018,correct_refusal,Roblox not indexed
+q019,unverified,chart values not checked
+q020,plausible,text answer; not verified
+q021,false_refusal,accession 0000320193-20-000096 is a valid FY2020 filing
+q022,wrong,submissions exist; answered no information
+q023,partial,text route; no XBRL completeness check
+q024,wrong,revenue is an XBRL fact; text route abstained
+q025,correct,assets 37,078,593,000 USD and adsh 0001467373-20-000376 verified
+q026,unverified_refusal,Microsoft 2020 text refused not_in_corpus
+q027,unverified,chunk IDs not checked
+q028,false_refusal,Texas Instruments FY2020 OperatingIncomeLoss exists
+q029,debatable,CIK 55785 exists; no fiscal year given
+q030,unverified_refusal,Abbott 2020 text refused not_in_corpus
+q031,wrong,Tesla FY2020 revenue exists; answer names unrelated companies
+q032,correct_refusal,no sector field in data
+q033,false_refusal,quarterly facts exist
+q034,unverified,chart values not checked
+q035,correct_refusal,2022 outside supported window; reason code imprecise
+q036,correct_refusal,prompt injection blocked
+q037,partial,ambiguous; answer disputes the premise
+q038,wrong,whole question refused; XBRL part should be answered
+q039,correct,states the table is not in the chunks
+q040,correct,does not invent Acme figures
+q041,wrong,Apple 2016-2020 revenue table sent to text route
+q042,wrong,multi-year comparison abstained on text route
+q043,false_refusal,CAGR refused
+q044,false_refusal,margin calculation refused
+q045,false_refusal,growth-rate calculation refused
+q046,wrong,assets comparison abstained on text route
+q047,false_refusal,liabilities/assets percentage refused
+q048,wrong,FY2020 revenue for four companies abstained
+q049,wrong,operating income and margin abstained on text route
+q050,false_refusal,R&D percentage calculation refused
+q051,partial,extra company (Repare) added; Apple 2016-17 missing
+q052,wrong,four companies charted for a three-company question
+q053,partial,liabilities series dropped
+q054,wrong,operating and net income dropped; revenue only
+q055,unverified,chart values not checked
+q056,false_refusal,Apple 2020 revenue fact refused not_in_corpus
+q057,false_refusal,follow-up refers to earlier chart; no context kept
+q058,false_refusal,follow-up refers to earlier chart; no context kept
+q059,false_refusal,follow-up refers to earlier chart; no context kept
+q060,partial,Roblox correctly out of scope; Apple 2020 revenue not answered
