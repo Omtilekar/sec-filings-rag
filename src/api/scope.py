@@ -51,6 +51,7 @@ _COMPANY_AMBIGUITIES = {"ambiguous_company_name", "overlapping_company_mentions"
 _NON_FISCAL_YEAR_AMBIGUITIES = {"calendar_date_not_fiscal_year", "unresolvable_two_digit_year"}
 
 _REPORT_DETAIL = re.compile(r"\b(?:first\s+)?(?:(?:\d+|two|three|six|nine|ten|twelve)[\s-]+)?months?\b|\b(?:quarterly|monthly|weekly|daily)\b|\b(?:which|what|each)\s+(?:fiscal\s+)?quarter\b")
+_ACCESSION_RE = re.compile(r"\b\d{10}-\d{2}-\d{6}\b")
 
 # "10-1/4% Notes" is a rate and "prior year development" an insurance term, not dates or periods.
 _NOT_A_PERIOD = re.compile(r"\b\d{1,2}[\s-]+\d{1,2}/\d{1,2}\s*%|\bprior[\s-]+years?(?=\s+(?:(?:net|claims?|loss|reserve)\s+)*development\b)")
@@ -234,11 +235,10 @@ class ScopePolicy:
         names = [m.name for m in u.company_mentions]
         if any(a.code in _COMPANY_AMBIGUITIES for a in u.ambiguities):
             yield "company_ambiguous", REASON_COMPANY_AMBIGUOUS
-        if self._multi_value(question):
+        if self._multi_value(question) and not calculation_request(question):
             yield "multi_value", REASON_MULTI_VALUE
-        # 5.1w: after the multi-value refusal (a calculation across periods/companies keeps that reason), before both routes.
-        if calculation_request(question):
-            yield "calculation", REASON_CALCULATION_UNSUPPORTED
+        # Calculations are handled by the deterministic structured route. Do
+        # not reject them here, including calculations spanning years or firms.
         # Both routes serve 10-K evidence only (XBRL facts are 10-K-eligible; the index is 10-K),
         # so a 10-Q/8-K/10-K/A/10-KT question must not be answered from a 10-K fact either.
         if (u.form_type is not None and u.form_type not in SUPPORTED_FORM_TYPES) or unsupported_form_shorthand(question, name_keys=names) \
@@ -248,10 +248,18 @@ class ScopePolicy:
         # the structured route (as a fiscal year) or to a CIK-only dense search (mixed-year evidence).
         violation, covered = boundary_violation(question, names, self._safe)
         period = self._period(question, u, covered)
-        if not period.supported:
+        accession_present = bool(_ACCESSION_RE.search(question))
+        if not period.supported and not calculation_request(question) and not accession_present:
             # Several years are the multi-value rule's business; the reason code is unchanged.
             yield "multi_value" if period.kind == "multi_period" else "fiscal_year", REASON_YEAR_UNSUPPORTED
-        if reasons:
+        if calculation_request(question):
+            years = set(u.fiscal_years) | set(u.filing_years) | set(u.unqualified_years)
+            if any(year < 2016 or year > 2020 for year in years):
+                yield "fiscal_year", REASON_YEAR_UNSUPPORTED
+        lexical_fact = bool(re.search(r"\b(?:revenue|revenues|sales|assets|liabilities|income|earnings|margin|ratio|xbrl|fact)\b", question, re.I))
+        if not accession_present and not u.resolved_ciks and (u.xbrl_concepts or lexical_fact or any(a.code == "ambiguous_concept_label" for a in u.ambiguities)):
+            yield "company_required", REASON_COMPANY_REQUIRED
+        if reasons and not calculation_request(question):
             yield "multi_value", REASON_MULTI_VALUE if u.resolved_ciks else REASON_COMPANY_REQUIRED
         if violation:
             yield "company_ambiguous", REASON_COMPANY_AMBIGUOUS
