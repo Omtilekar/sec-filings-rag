@@ -591,7 +591,8 @@ def _handle_query(question, *, max_length, generator, gazetteer, registry, xbrl_
         understanding_for_guard = scope_policy.understanding(question)
         if (understanding_for_guard is not None and not getattr(understanding_for_guard, "company_mentions", ())
                 and re.search(r"\b(?:revenue|revenues|sales|assets|liabilities|income|earnings|margin|ratio|xbrl|fact)\b", question, re.I)
-                and not _ACCESSION_RE.search(question)):
+                and not _ACCESSION_RE.search(question)
+                and not re.search(r"\bcik\s*(?:no\.?|number|#|:)?\s*0*\d{1,10}\b", question, re.I)):
             return QueryOutcome(status="rejected", answer=None, citations=[], route=None,
                                 reason_code=REASON_COMPANY_REQUIRED, scope="scope_company_required")
         derived = _try_derived_route(question, scope_policy=scope_policy, xbrl_index=xbrl_index)
