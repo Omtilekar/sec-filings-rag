@@ -259,13 +259,13 @@ function appendEvidenceCards(bubble, data) {
 function appendClaimVerification(bubble, data) {
   if (!data.answer) return;
   const box = el("div", { className: "claim-verification" });
-  const button = el("button", { className: "btn btn-secondary", text: "Verify claim citations", attrs: { type: "button" } });
+  const button = el("button", { className: "btn btn-secondary", text: data.route === "structured_xbrl_chart" ? "Verify chart facts" : "Verify claim citations", attrs: { type: "button" } });
   const result = el("div", { className: "dashboard-result" });
   button.addEventListener("click", async () => {
     button.disabled = true;
     result.textContent = "Checking citation structure…";
     try {
-      const checked = await fetchJSON("/verify/claims", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer: data.answer, citations: data.citations || [] }) });
+      const checked = await fetchJSON("/verify/claims", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer: data.answer, citations: data.citations || [], route: data.route, chart: data.chart || null }) });
       result.textContent = "";
       result.appendChild(el("p", { className: "dashboard-note", text: `${checked.status} · mechanical citation check only` }));
       (checked.claims || []).forEach((claim) => {
@@ -281,6 +281,45 @@ function appendClaimVerification(bubble, data) {
   });
   box.appendChild(button);
   box.appendChild(result);
+  bubble.appendChild(box);
+}
+
+function appendBarChart(bubble, data) {
+  const chart = data && data.chart;
+  if (!chart || chart.type !== "bar" || !Array.isArray(chart.series)) return;
+  const box = el("div", { className: "rag-bar-chart" });
+  box.appendChild(el("strong", { className: "rag-bar-chart-title", text: chart.title || "SEC comparison" }));
+  const values = chart.series.flatMap((series) => (series.values || []).map((point) => Number(point.value)).filter(Number.isFinite));
+  const max = Math.max(...values, 1);
+  const legend = el("div", { className: "rag-bar-chart-legend" });
+  (chart.series || []).forEach((series, index) => {
+    const item = el("span", { className: "rag-bar-chart-legend-item" });
+    item.appendChild(el("i", { className: `rag-bar-chart-swatch chart-series-${index % 6}` }));
+    item.appendChild(el("span", { text: series.name || `Series ${index + 1}` }));
+    legend.appendChild(item);
+  });
+  box.appendChild(legend);
+  (chart.years || []).forEach((year) => {
+    const row = el("div", { className: "rag-bar-chart-row" });
+    row.appendChild(el("span", { className: "rag-bar-chart-year", text: String(year) }));
+    const bars = el("div", { className: "rag-bar-chart-bars" });
+    (chart.series || []).forEach((series, index) => {
+      const point = (series.values || []).find((value) => value.year === year) || {};
+      const line = el("div", { className: "rag-bar-chart-bar-line" });
+      const bar = el("div", { className: `rag-bar-chart-bar chart-series-${index % 6}` });
+      const hasValue = point.value !== null && point.value !== undefined && point.value !== "";
+      const numeric = hasValue ? Number(point.value) : NaN;
+      if (Number.isFinite(numeric)) bar.style.width = `${Math.max(2, (numeric / max) * 100)}%`;
+      else bar.classList.add("is-missing");
+      bar.title = Number.isFinite(numeric) ? `${series.name}: ${numeric.toLocaleString()} ${point.unit || ""}` : `${series.name}: unavailable`;
+      line.appendChild(bar);
+      line.appendChild(el("span", { className: "rag-bar-chart-value", text: Number.isFinite(numeric) ? numeric.toLocaleString() : "—" }));
+      bars.appendChild(line);
+    });
+    row.appendChild(bars);
+    box.appendChild(row);
+  });
+  if (chart.note) box.appendChild(el("p", { className: "dashboard-note", text: chart.note }));
   bubble.appendChild(box);
 }
 
@@ -384,6 +423,7 @@ function initChat() {
       bubble.appendChild(list);
     }
 
+    appendBarChart(bubble, data);
     appendEvidenceCards(bubble, data);
     appendClaimVerification(bubble, data);
 
