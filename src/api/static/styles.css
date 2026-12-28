@@ -1246,6 +1246,24 @@ code, .mono {
 .claim-verification-row { display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); font-size: 0.78rem; }
 .claim-verification-row:last-child { border-bottom: 0; }
 .claim-verification-status { color: var(--color-accent); font-weight: 700; white-space: nowrap; }
+.rag-bar-chart { margin-top: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: #fbfdfe; }
+.rag-bar-chart-title { display: block; margin-bottom: var(--space-2); }
+.rag-bar-chart-legend { display: flex; flex-wrap: wrap; gap: .7rem 1rem; margin-bottom: .9rem; color: var(--color-muted-foreground); font-size: .82rem; }
+.rag-bar-chart-legend-item { display: inline-flex; align-items: center; gap: .35rem; }
+.rag-bar-chart-swatch { width: .7rem; height: .7rem; border-radius: 50%; display: inline-block; }
+.rag-bar-chart-row { display: grid; grid-template-columns: 3.5rem 1fr; gap: .65rem; align-items: center; margin: .55rem 0; }
+.rag-bar-chart-year { color: var(--color-muted-foreground); font-variant-numeric: tabular-nums; }
+.rag-bar-chart-bars { display: grid; gap: .25rem; }
+.rag-bar-chart-bar-line { display: grid; grid-template-columns: minmax(3rem, 1fr) auto; gap: .45rem; align-items: center; min-width: 0; }
+.rag-bar-chart-bar { height: .7rem; min-width: 2px; border-radius: 999px; transition: width .2s ease; }
+.rag-bar-chart-bar.is-missing { width: 100%; background: repeating-linear-gradient(135deg, #e6edf0 0, #e6edf0 5px, #f7fafb 5px, #f7fafb 10px); }
+.rag-bar-chart-value { color: var(--color-muted-foreground); font-size: .75rem; font-variant-numeric: tabular-nums; text-align: right; }
+.chart-series-0 { background: #147d9d; }
+.chart-series-1 { background: #e46b1d; }
+.chart-series-2 { background: #7a55b5; }
+.chart-series-3 { background: #198754; }
+.chart-series-4 { background: #c13f70; }
+.chart-series-5 { background: #8a6d1d; }
 
 @media (max-width: 800px) {
   .metric-strip, .dashboard-form-grid, .dashboard-columns { grid-template-columns: 1fr 1fr; }
